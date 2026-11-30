@@ -64,11 +64,16 @@ class TabPFNv3Method(SklearnFoundationMethod):
             # kwargs are applied as overrides, so a configured `model_path`
             # or `n_estimators` still takes precedence.
             self.model = model_cls.create_default_for_version(version, **kwargs)
-        elif self.ALLOW_UNPINNED_FALLBACK:
-            self.model = model_cls(**kwargs)
-        else:
-            raise ImportError(
-                f"{self.MODEL_NAME} is not available in the installed `tabpfn` package "
-                f"(ModelVersion.{self.MODEL_VERSION} not found). "
-                f"Install it via: pip install -U '{self.PACKAGE_REQUIREMENT}'."
-            )
+            return
+
+        if self.ALLOW_UNPINNED_FALLBACK:
+            from TALENT.model.method_registry import get_method_spec
+            installed = get_method_spec("tabpfn_v3").backend_version()
+            if installed and installed.split(".", 1)[0] == "8":
+                self.model = model_cls(**kwargs)
+                return
+        raise ImportError(
+            f"The installed `tabpfn` package cannot select {self.MODEL_NAME} "
+            f"(ModelVersion.{self.MODEL_VERSION}). "
+            f"Install it via: pip install -U '{self.PACKAGE_REQUIREMENT}'."
+        )

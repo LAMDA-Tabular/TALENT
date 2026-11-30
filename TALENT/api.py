@@ -85,6 +85,9 @@ class RunResult:
     ``fit_time`` and ``predict_time`` are elapsed seconds for the adapter's
     full fit and test prediction calls, averaged across seeds. Tuning and
     the evaluator's separate validation prediction are excluded.
+    ``fit_role`` describes that call. For a frozen in-context adapter,
+    ``parameter_training_time`` is zero even when support preparation takes
+    time. Other fits do not isolate parameter optimization from preprocessing.
     ``hpo_time`` is the wall time of the shared Optuna search in seconds.
     It is zero when the run skips tuning or reuses a tuned configuration.
 
@@ -136,6 +139,13 @@ class RunResult:
     validation_predictions: Optional[np.ndarray] = None
     validation_predict_proba: Optional[np.ndarray] = None
 
+    fit_role: Optional[str] = None
+
+    @property
+    def parameter_training_time(self) -> Optional[float]:
+        """Seconds spent training downstream model parameters, when known."""
+        return 0.0 if self.fit_role == "context_setup" else None
+
     def to_dict(self) -> Dict[str, Any]:
         """Return a JSON-safe summary (predictions excluded)."""
         d = {
@@ -147,6 +157,8 @@ class RunResult:
             "metrics_mean": dict(zip(self.metric_names, [float(x) for x in self.metrics_mean])) if self.metrics_mean else {},
             "metrics_std": dict(zip(self.metric_names, [float(x) for x in self.metrics_std])) if self.metrics_std else {},
             "fit_time": float(self.fit_time),
+            "fit_role": self.fit_role,
+            "parameter_training_time": self.parameter_training_time,
             "hpo_time": self.hpo_time,
             "predict_time": float(self.predict_time),
             "threshold": float(self.threshold) if self.threshold is not None else None,
@@ -708,6 +720,7 @@ def run(
         metrics_std=m_std,
         per_seed=per_seed,
         method_type=model_type,
+        fit_role=spec.fit_role,
         measurements=measurements,
         config=getattr(args, "config", {}) or {},
         save_path=getattr(args, "save_path", None),

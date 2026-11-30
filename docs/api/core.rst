@@ -60,7 +60,13 @@ protocol there reuses completed work. ``resume_key`` can identify external
 model revisions.
 
 Every run reports ``fit_time``, ``hpo_time`` and ``predict_time`` in seconds.
-Fit and prediction times are means across seeds. HPO time counts the shared
+Fit and prediction times are means across seeds. For verified frozen adapters,
+``fit_role="context_setup"`` and ``parameter_training_time=0.0`` identify runs
+with no downstream model-parameter training. The measured ``fit_time`` still
+includes support preparation and any checkpoint loading inside the fit call.
+Ordinary estimator training uses ``model_fit``. A pretrained backend that manages
+its own fit uses ``backend_fit``. These two roles report ``parameter_training_time=None``
+because the adapter does not separately time parameter updates. HPO time counts the shared
 Optuna search once and is zero when tuning is disabled or a saved configuration
 is reused. A CV result's ``hpo_time`` totals its outer and threshold-fold searches,
 including recoverable trial time from interrupted studies. Set ``measure=True``

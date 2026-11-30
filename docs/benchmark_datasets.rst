@@ -40,9 +40,9 @@ Each dataset consists of the following files:
    .. code-block:: json
 
       {
-        "task_type": "regression",  
-      "n_num_features": 10,
-      "n_cat_features": 10
+        "task_type": "regression",
+        "n_num_features": 10,
+        "n_cat_features": 10
       }
    
    **Note:** task_type can be "regression", "multiclass", or "binclass"
@@ -52,54 +52,22 @@ Each dataset consists of the following files:
 Placing Datasets
 ==========================
 
-To correctly set up the datasets for use with TALENT, follow these steps:
-
-1. Place the downloaded datasets in the root directory of your project. The directory structure should follow this format:
-
-   .. code-block:: bash
-
-      LAMDA-TALENT/
-      ├── args.dataset_path/
-         ├── dataset1/
-         ├── dataset2/
-         └── ...
-   
-
-2. Update the `args.dataset_path` parameter in your configuration files to point to the correct location of the datasets.
-
-For each dataset, `args.dataset_path` should point to the root folder containing the data, and `args.dataset` should specify the exact folder for the dataset being used.
+Place each dataset in its own directory. Pass the parent directory with
+``--dataset_path`` and its folder name with ``--dataset``. For example,
+``example_datasets/bank/`` in the repository contains a complete dataset.
 
 ==========================
 Using Datasets
 ==========================
 
-To use a dataset for training or evaluation, follow these steps:
+From the repository root, train logistic regression on the bundled bank dataset:
 
-1. Update the dataset path in your experiment configuration file (for example, `configs/default/[MODEL_NAME].json`).
+.. code-block:: bash
 
-2. Ensure the paths in the configuration file are correct:
+   python test/train_model_classical.py --model_type LogReg --dataset_path example_datasets --dataset bank --seed_num 1
 
-   .. code-block:: json
-   
-      {
-      "dataset_path": "./args.dataset_path",
-      "dataset": "dataset1"
-      }
-   
-
-3. Run your experiment with the appropriate dataset by specifying the correct configuration file.
-
-==========================
-Custom Datasets
-==========================
-
-You can easily add new datasets to TALENT by following the same structure as the benchmark datasets. Ensure that:
-
-1. The dataset is stored in `args.dataset_path`.
-2. The dataset follows the format with numeric and categorical features, as well as labels.
-3. The `info.json` file is correctly structured with `task_type`, `n_num_features`, and `n_cat_features`.
-
-Once your dataset is ready, you can update the experiment configuration to include the new dataset, and TALENT will automatically handle it.
+To use your own dataset, put its split arrays and ``info.json`` in a folder with
+the same structure and pass the new path and folder name to the launcher.
 
 ==========================
 Task Types

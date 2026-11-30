@@ -117,6 +117,8 @@ class SklearnFoundationMethod(Method):
         return frame
 
     def fit(self, data, info, train=True, config=None):
+        if config is not None:
+            self.reset_stats_withconfig(config)
         N, C, y = self.limit_training_context(data)
         self.D = Dataset(N, C, y, info)
         self.N, self.C, self.y = self.D.N, self.D.C, self.D.y

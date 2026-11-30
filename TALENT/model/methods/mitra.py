@@ -74,6 +74,8 @@ class MitraMethod(Method):
 
 
     def fit(self, data, info, train = True, config = None):
+        if config is not None:
+            self.reset_stats_withconfig(config)
         N, C, y = self.limit_training_context(data)
         self.D = Dataset(N, C, y, info)
         self.N, self.C, self.y = self.D.N, self.D.C, self.D.y
@@ -116,7 +118,7 @@ class MitraMethod(Method):
             self._query_support_indices = torch.randperm(len(self.x_support))[:max_samples_support]
             self.x_support = self.x_support[self._query_support_indices]
             self.y_support = self.y_support[self._query_support_indices]
-        self.fit_time = 0  # in-context model: all work happens in predict()
+        self.fit_time = 0  # Legacy adapter field. TALENT.run times the full fit call.
 
 
     def _encode_regression_bins(self, y):
@@ -127,12 +129,12 @@ class MitraMethod(Method):
         ``linspace(-0.5, 1.5, dim_output + 1)``.
         """
         y_min, y_max = y.min(), y.max()
-        if not bool(y_max > y_min):
-            raise ValueError("Mitra's binned regression head needs at least two distinct target values.")
+        if not bool(torch.isfinite(y_min) & torch.isfinite(y_max)):
+            raise ValueError("Mitra's binned regression head requires finite target values.")
         n_bins = self.model.dim_output
         self._bins = torch.linspace(-0.5, 1.5, n_bins + 1, device=y.device)
         self._y_range = (float(y_min), float(y_max))
-        y_norm = (y - y_min) / (y_max - y_min)
+        y_norm = torch.zeros_like(y) if y_max == y_min else (y - y_min) / (y_max - y_min)
         return (torch.bucketize(y_norm, self._bins) - 1).clamp(0, n_bins - 1).long()
 
 

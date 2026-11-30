@@ -100,7 +100,9 @@ class LimiXMethod(Method):
 
 
     def fit(self, data, info, train = True, config = None):
-        N, C, y = data
+        if config is not None:
+            self.reset_stats_withconfig(config)
+        N, C, y = self.limit_training_context(data)
         self.D = Dataset(N, C, y, info)
         self.N, self.C, self.y = self.D.N, self.D.C, self.D.y
         self.is_binclass, self.is_multiclass, self.is_regression = self.D.is_binclass, self.D.is_multiclass, self.D.is_regression
@@ -118,15 +120,11 @@ class LimiXMethod(Method):
         else:
             x_support = self.N['train']
 
-        # Optional row cap via config['general']['sample_size'] (no registry
-        # limit for LimiX, so this is a no-op unless the user sets one).
-        x_support, y_support = self.subsample_train_rows(x_support, y_support)
-
         self.x_support = x_support.astype(np.float32)
         self.y_support = y_support.astype(np.float32 if self.is_regression else np.int64)
         with weights_download_hint(getattr(self.args, 'model_type', 'limix')):
             timed_call("load_seconds", self.construct_model)
-        self.fit_time = 0  # in-context model: all work happens in predict()
+        self.fit_time = 0  # Legacy adapter field. TALENT.run times the full fit call.
 
 
     def predict(self, data, info, model_name):

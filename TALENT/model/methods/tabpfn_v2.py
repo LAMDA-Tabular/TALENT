@@ -79,6 +79,8 @@ class TabPFNMethod(Method):
 
 
     def fit(self, data, info, train = True, config = None):
+        if config is not None:
+            self.reset_stats_withconfig(config)
         N, C, y = self.limit_training_context(data)
         # if self.D is None:
         self.D = Dataset(N, C, y, info)
