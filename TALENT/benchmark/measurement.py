@@ -168,10 +168,15 @@ class _Meter:
             cuda_device_name=self.cuda.get_device_name(self.device) if self.cuda is not None else None,
             backend_distribution=spec.backend_distribution, backend_version=spec.backend_version(),
             backend_commit=_backend_commit(spec.backend_distribution), checkpoint=checkpoint,
-            checkpoint_revision=snapshot, requested_checkpoint_revision=options.get("revision"),
+            checkpoint_revision=snapshot or getattr(method, "resolved_checkpoint_revision", None),
+            requested_checkpoint_revision=options.get("revision"),
             checkpoint_sha256=_file_digest(checkpoint) if hash_checkpoint else None,
             predict_seconds_per_1000=self.data["predict_seconds"] * 1000 / query_rows if query_rows else None,
         )
+        for field in ("model_version", "checkpoint_repo"):
+            value = getattr(method, "resolved_" + field, None)
+            if isinstance(value, str):
+                self.data[field] = value
 
 
 @contextmanager

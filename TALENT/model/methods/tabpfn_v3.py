@@ -52,6 +52,9 @@ class TabPFNv3Method(SklearnFoundationMethod):
         general = self.args.config.get('general', {}) or {}
         n_est_default = 8 if self.is_regression else 4
         kwargs = self._build_kwargs(cat_indices)
+        # A local checkpoint override can select different weights from the release default.
+        self.resolved_checkpoint = kwargs.get('model_path') if isinstance(kwargs.get('model_path'), str) else None
+        self.resolved_model_version = self.MODEL_VERSION if kwargs.get('model_path') is None else None
         kwargs.setdefault('n_estimators', general.get('n_estimators', n_est_default))
 
         model_cls = TabPFNRegressor if self.is_regression else TabPFNClassifier
