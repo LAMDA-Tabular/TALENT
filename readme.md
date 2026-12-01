@@ -180,6 +180,8 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 🔧 If you want to check the **default hyperparameters and hyperparameter search spaces** of all methods, please visit:  
 👉 [https://6sy666.github.io/TALENT-Configs/](https://6sy666.github.io/TALENT-Configs/)
 
+Use `TALENT.display_name(model_type)` for a figure or table label. For example, `tabicl` is **TabICL v1** and `tabpfn` is **TabPFN v1**. The legacy `causilo` key follows its backend, so use a version-specific key when reporting a fixed checkpoint.
+
 ## ☄️ How to Use TALENT
 
 ### 🕹️ Quick Start
