@@ -50,6 +50,7 @@ _LAZY_API = {
 }
 
 _LAZY_REGISTRY = {
+    "display_name": "TALENT.model.method_names",
     "MethodSpec": "TALENT.model.method_registry",
     "METHOD_REGISTRY": "TALENT.model.method_registry",
     "Architecture": "TALENT.model.method_registry",
