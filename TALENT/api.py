@@ -255,6 +255,14 @@ def _validate_seed_num(count):
         raise ValueError("seed_num must be a positive integer")
 
 
+def _check_single_split_options(options):
+    for name in ("cv", "split_seed", "val_fraction", "groups", "timestamps", "gap",
+                 "vary_validation_seed", "hpo_cv", "threshold_cv", "resume_dir", "resume_key"):
+        if options.get(name) is not None:
+            raise ValueError(f"{name} is a cross-validation option. Pass it directly to "
+                             "TALENT.cross_validate() or TALENT.cross_validate_from_dataset().")
+
+
 def build_args(
     model_type: str,
     *,
@@ -290,6 +298,7 @@ def build_args(
         Drop-in replacement for `argparse.Namespace`, accepted by every
         Method class.
     """
+    _check_single_split_options(overrides)
     spec = get_method_spec(model_type)
 
     # Start from architecture-appropriate defaults
@@ -501,11 +510,6 @@ def run(
     if hash_checkpoint and not measure:
         raise ValueError("hash_checkpoint requires measure=True")
 
-    for option in ("cv", "hpo_cv", "threshold_cv", "resume_dir"):
-        if arg_overrides.get(option) is not None:
-            raise ValueError(f"{option} is a cross-validation option. Use TALENT.cross_validate() "
-                             "or TALENT.cross_validate_from_dataset() to run folds.")
-
     # Build args if not provided. With a pre-built args object, preserve its
     # values unless the caller explicitly passes the matching optional kwarg.
     if args is None:
@@ -525,6 +529,7 @@ def run(
             **arg_overrides,
         )
     else:
+        _check_single_split_options(arg_overrides)
         if getattr(args, "model_type", model_type) != model_type:
             raise ValueError(
                 f"Prebuilt args are for {args.model_type!r}, but run() requested {model_type!r}."

@@ -20,6 +20,9 @@ Two ways to use TALENT:
        result = TALENT.run("LogReg", train_val, test, info)
        print(result.metrics, result.metric_names)
 
+       # Evaluate five folds on the dataset's training and validation rows:
+       cv_result = TALENT.cross_validate_from_dataset("LogReg", "bank", "./example_datasets", cv=5)
+
        # Introspect:
        spec = TALENT.get_method_spec("tabpfn_v3")
        print(spec.cat_policy, spec.supports_hpo, spec.train_row_limit)
@@ -78,3 +81,7 @@ def __getattr__(name):
 
 
 __all__ = ["__version__"] + sorted(set(_LAZY_REGISTRY) | set(_LAZY_API))
+
+
+def __dir__():
+    return sorted(set(globals()).union(__all__))

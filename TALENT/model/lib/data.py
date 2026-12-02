@@ -73,21 +73,15 @@ class Dataset:
 # THIS_PATH = os.path.dirname(__file__)
 DATA_PATH = ''
 
-def dataname_to_numpy(dataset_name, dataset_path):
-
-    """
-    Load the dataset from the numpy files.
-
-    :param dataset_name: str
-    :param dataset_path: str
-    :return: Tuple[ArrayDict, ArrayDict, ArrayDict, Dict[str, Any]]
-    """
+def dataname_to_numpy(dataset_name, dataset_path, *, include_test=True):
+    """Load a TALENT dataset, optionally reading only its train and validation files."""
     dir_ = Path(os.path.join(DATA_PATH, dataset_path, dataset_name))
+    splits = ('train', 'val', 'test') if include_test else ('train', 'val')
 
     def load(item) -> ArrayDict:
         return {
-            x: ty.cast(np.ndarray, np.load(dir_ / f'{item}_{x}.npy', allow_pickle = True))  
-            for x in ['train', 'val', 'test']
+            split: ty.cast(np.ndarray, np.load(dir_ / f'{item}_{split}.npy', allow_pickle=True))
+            for split in splits
         }
 
     return (

@@ -30,9 +30,12 @@ uses the validation split. Regressors return predictions in target units.
 
 To evaluate several folds, call
 ``TALENT.cross_validate_from_dataset("LogReg", "bank", "./example_datasets", cv=5)``.
-This partitions the original training and validation rows and reserves the
-dataset's original test set. Ordinary runs use the supplied split. A larger
-``seed_num`` repeats that same split with different model seeds.
+This reads only the original training and validation files. The dataset's test
+files can stay separate until the final evaluation. Ordinary runs use the
+supplied split. A larger ``seed_num`` repeats that split with different model
+seeds, and ``tune=True`` uses its validation rows for hyperparameter selection.
+Pass ``hpo_cv``, ``threshold_cv`` or ``resume_dir`` directly to a cross-validation
+call to enable inner-fold tuning, inner-fold threshold selection or resumption.
 
 Use ``TALENT.get_method_spec(name)`` to check supported tasks, preprocessing,
 hyperparameter tuning and weights. Calling ``spec.preflight()`` reads local

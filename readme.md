@@ -351,7 +351,9 @@ Set `capture_support_ids=True` on a measured `split.run` to retain the ordered I
 
 #### Cross-validation
 
-The standard `TALENT.run()` and `TALENT.run_from_dataset()` use the supplied training, validation and test split. Increasing `seed_num` repeats that split with different model seeds. Choose `cross_validate()` or `cross_validate_from_dataset()` to create folds. Within CV, `hpo_cv` enables tuning across inner folds, `threshold_cv` selects thresholds from inner folds and `resume_dir` retains progress between calls.
+The standard `TALENT.run()`, `TALENT.run_from_dataset()` and command-line scripts use the supplied training, validation and test split. Increasing `seed_num` repeats that split with different model seeds. With `tune=True`, ordinary Optuna tuning scores candidates on the supplied validation set and can reuse the saved best configuration.
+
+Choose `cross_validate()` or `cross_validate_from_dataset()` to create folds. Pass `hpo_cv` to the CV call with `tune=True` to score each candidate across inner folds, `threshold_cv` to choose a binary threshold from inner-fold predictions, or `resume_dir` to save fold results and continue an interrupted run. Each option can be used independently.
 
 Use the row IDs, feature arrays and task information from the example above. The same runner accepts classical, neural and foundation model IDs.
 
@@ -366,7 +368,7 @@ print(cv_result.metrics_mean)
 row_ids, probabilities = cv_result.out_of_fold("predict_proba")
 ```
 
-For a TALENT-format dataset on disk, use `TALENT.cross_validate_from_dataset("LogReg", "bank", "./example_datasets", cv=5)`. It pools the supplied training and validation rows for CV and reserves the original test set. Row IDs such as `train/0` refer to positions in that dataset version. Supply any group or timestamp metadata in training-then-validation order.
+For a TALENT-format dataset on disk, use `TALENT.cross_validate_from_dataset("LogReg", "bank", "./example_datasets", cv=5)`. It reads only the training and validation files. The original test set can be kept separately for final evaluation. Row IDs such as `train/0` refer to positions in that dataset version. Supply any group or timestamp metadata in training-then-validation order.
 
 - **Outer folds.** Ordinary classification uses stratified folds and regression uses shuffled folds. Pass `groups=group_ids` to keep entire groups together, or `timestamps=dates` for expanding-window evaluation. Equal timestamps stay together. Optional `gap=k` leaves `k` distinct timestamp blocks between training and validation and between validation and test. Initial history and gap rows receive predictions only if they later appear in a test fold.
 - **Model and threshold selection.** Each fit reserves `val_fraction` (default 0.2) of its development rows, groups or time blocks for validation. Optuna uses this partition when `tune=True`, for example with `n_trials=20, tune_metric="AUC"`. By default, binary classifiers also select their threshold on validation. Set `threshold_cv=3` to pool out-of-fold probabilities from three inner fits on outer development data and choose one threshold per seed. Inner fits have their own validation data, group or time boundaries, and HPO directories. The final fit uses the outer training and validation partitions and applies that threshold to the outer test predictions. `tune_threshold=False` disables selection.

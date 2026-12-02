@@ -1,4 +1,6 @@
 from copy import deepcopy
+from math import isfinite
+from numbers import Integral, Real
 import os
 import shutil
 import time
@@ -637,6 +639,19 @@ def show_results(args, info, metric_name, loss_list, results_list, time_list):
     print('-' * 50)
 
 
+def validate_hpo_budget(args):
+    budget = args.n_trials
+    if isinstance(budget, bool) or not isinstance(budget, Integral) or budget < 1:
+        raise ValueError("n_trials must be a positive integer")
+    timeout = getattr(args, "hpo_timeout", None)
+    if timeout is not None and (
+        isinstance(timeout, bool) or not isinstance(timeout, Real)
+        or not isfinite(timeout) or timeout <= 0
+    ):
+        raise ValueError("hpo_timeout must be a finite positive number of seconds")
+    return timeout
+
+
 def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candidate=None,
                           persist=False, recovery=None):
     """
@@ -651,8 +666,8 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     import optuna
     import optuna.samplers
     import optuna.trial
+    from TALENT.benchmark.measurement import elapsed_call
     from TALENT.benchmark.scoring import Scorer
-    from TALENT.benchmark.study import run_trials, validate_hpo_budget
     timeout = validate_hpo_budget(args)
     args.hpo_time = 0.0
     from TALENT.model.lib.tuning_metric import (
@@ -841,8 +856,8 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
             direction=direction,
             sampler=optuna.samplers.TPESampler(seed=0),
         )
-        run_trials(
-            study, objective, args,
+        _, args.hpo_time = elapsed_call(
+            "hpo_seconds", getattr(args, "device", None), study.optimize, objective,
             n_trials=args.n_trials, timeout=timeout, catch=(Exception,),
             show_progress_bar=True,
         )

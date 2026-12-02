@@ -2,28 +2,16 @@
 
 from copy import deepcopy
 from math import isfinite
-from numbers import Integral, Real
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import optuna
 from optuna.trial import TrialState
 
+from TALENT.model.utils import validate_hpo_budget
+
 from .measurement import elapsed_call
 from .scoring import Scorer
-
-
-def validate_hpo_budget(args):
-    budget = args.n_trials
-    if isinstance(budget, bool) or not isinstance(budget, Integral) or budget < 1:
-        raise ValueError("n_trials must be a positive integer")
-    timeout = getattr(args, "hpo_timeout", None)
-    if timeout is not None and (
-        isinstance(timeout, bool) or not isinstance(timeout, Real)
-        or not isfinite(timeout) or timeout <= 0
-    ):
-        raise ValueError("hpo_timeout must be a finite positive number of seconds")
-    return timeout
 
 
 def run_trials(study, objective, args, **options):

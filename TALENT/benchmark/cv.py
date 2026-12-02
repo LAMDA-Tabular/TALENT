@@ -12,7 +12,6 @@ import numpy as np
 
 from .scoring import Scorer
 from .splits import BenchmarkSplit, _ids, _row_metadata, _split_development, _unit_codes, _unit_index
-from .checkpoint import load_result, run_directory, run_identity, save_result
 
 
 def _fold_count(value, name):
@@ -197,6 +196,7 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
     from TALENT import get_method_spec
     from TALENT.model.method_registry import OutputType
     from TALENT.model.lib.tuning_metric import validate_tune_metric
+    from .checkpoint import run_directory, run_identity
 
     spec = get_method_spec(method)
     ids = _ids(row_ids, "dataset")
@@ -324,6 +324,7 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
 def _evaluate_folds(root, folds, nested, fit, persistent, labels, positions, classes,
                     threshold_metric, search_folds):
     from TALENT.model.lib.threshold import tune_threshold
+    from .checkpoint import load_result, save_result
 
     results, fold_seconds = [], []
     for i, (outer, inner) in enumerate(zip(folds, nested)):
@@ -381,11 +382,11 @@ def _evaluate_folds(root, folds, nested, fit, persistent, labels, positions, cla
 
 def cross_validate_from_dataset(method, dataset, dataset_path="./data", **options):
     """Cross-validate the original train and validation rows of a TALENT-format dataset."""
-    from TALENT.model.lib.data import get_dataset
+    from TALENT.model.lib.data import dataname_to_numpy
 
-    train_val, _, info = get_dataset(dataset, dataset_path)
-    ids = [f"{part}/{i}" for part in ("train", "val") for i in range(len(train_val[2][part]))]
+    numerical, categorical, targets, info = dataname_to_numpy(dataset, dataset_path, include_test=False)
+    ids = [f"{part}/{i}" for part in ("train", "val") for i in range(len(targets[part]))]
     N, C, y = (None if values is None else np.concatenate((values["train"], values["val"]))
-               for values in train_val)
+               for values in (numerical, categorical, targets))
     return cross_validate(method, ids, N, C, y, info, dataset=dataset, dataset_path=dataset_path,
                           **options)
