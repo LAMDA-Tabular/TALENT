@@ -33,9 +33,9 @@ def run_one_epoch(model, data_loader, loss_func, model_type, config, regularize,
 
         if optimizer is not None and model_type[-2:] == 'ot':
 
-            norm = torch.mm(torch.sqrt(torch.sum(hidden**2, axis=1, keepdim=True)), torch.sqrt(torch.sum(model.topic.T**2, axis=0, keepdim=True)))
-
-            loss_ot = torch.mean(torch.sum(r_*(torch.mm(hidden.float(), model.topic.T.float()) / norm), axis=1))
+            unit_topics = F.normalize(model.topic.float(), dim=1)
+            similarities = F.normalize(hidden.float(), dim=1) @ unit_topics.T
+            loss_ot = (r_ * similarities).sum(dim=1).mean()
             loss += ot_weight * loss_ot
 
             if diversity == True: 
@@ -64,14 +64,13 @@ def run_one_epoch(model, data_loader, loss_func, model_type, config, regularize,
 
             # first should be sure that the the topic is learnable!
             if regularize == True:
-                r_1 = torch.sqrt(torch.sum(model.topic.float()**2,dim=1,keepdim=True))
-                topic_metrix = torch.mm(model.topic.float(), model.topic.T.float()) / torch.mm(r_1, r_1.T)
+                topic_metrix = unit_topics @ unit_topics.T
                 topic_metrix = torch.clamp(topic_metrix.abs(), 0, 1)
 
                 l1 = torch.sum(topic_metrix.abs())
                 l2 = torch.sum(topic_metrix ** 2)
 
-                loss_sparse = l1 / l2
+                loss_sparse = l1 / l2.clamp_min(torch.finfo(l2.dtype).eps)
                 loss_constraint = torch.abs(l1 - topic_metrix.shape[0])
 
                 r_loss = loss_sparse + 0.5*loss_constraint
