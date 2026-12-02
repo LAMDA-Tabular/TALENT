@@ -79,7 +79,7 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 
 ## 📰 What's New
 
-- [2026-12] Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5, TabICL and Mitra-v2. Foundation models accept larger or smaller training budgets. Pre-split runs can limit individual holdouts and report which rows were scored.
+- [2026-12] Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5 and Mitra-v2, and documented the configurable TabICL v1 and v2 budgets. Foundation models accept larger or smaller training budgets. Pre-split runs can limit individual holdouts and report which rows were scored.
 
 - [2026-11] Added [cross-validation](#cross-validation) with stratified, grouped and temporal folds, inner threshold selection, [fold-averaged Optuna tuning and resumable studies](#tuning-across-folds-and-resuming-a-run). Added fit, HPO and inference timing with explicit support-preparation metadata, [replayable splits and matched comparisons](#reproducible-benchmarks), and five foundation model releases (Seldon, Seldon-mini, Inpriora, LimiX-2-1016 and TabDPT 1.3). Corrected GrowNet's row-wise classification objective and joint correction. Fixed classification scoring, group ID handling, target leakage in leave-one-out and ordered categorical encoding, most-frequent imputation for empty categorical columns, training-context selection in HyperFast, Kumo Tabular and LimiX, constant-target regression folds in Mitra-v2, TabPFN v3 backend version selection, HPO metric and trial validation, and training or prediction errors in TabR, GRANDE, PTaRL, TabCaps, XGBoost and TabAutoPNPNet.
   Select Causilo 1.0 and 1.5 independently with `causilo_v1_0` and `causilo_v1_5`.
@@ -542,8 +542,11 @@ specify exactly which training rows to use.
 | TabPFN v3 and v3.5 | 1,000,000 each | [Prior Labs' local model specifications](https://docs.priorlabs.ai/models). Feasible combinations of rows and features depend on the version and available memory. |
 | Mitra v1 | 10,000 | [AutoGluon's v1 fit guard](https://auto.gluon.ai/stable/tutorials/tabular/tabular-foundational-models.html). TALENT's default prediction support is 8,192 rows. |
 | Mitra-v2 | Full fold | The [authors' release](https://huggingface.co/autogluon/mitra-finetune) specifies a prediction support budget of 16,384 rows for binary and 32,768 for multiclass and regression. TALENT uses these budgets in its zero-shot adapter and balances a sampled binary support. Set `general.max_samples_support` to change this budget for either Mitra version. |
-| TabICL v1 and v2 | Full fold | The [authors' scalability examples](https://github.com/soda-inria/tabicl#faq) depend on hardware and offloading. |
+| TabICL v1 | 500,000 | The [v1 paper, Appendix E](https://raw.githubusercontent.com/mlresearch/v267/main/assets/qu25d/qu25d.pdf#page=22) measures a 500,000-row table with 400,000 training and 100,000 test rows. TALENT retains its configurable 500,000-training-row default. |
+| TabICL v2 | 1,000,000 | The [v2 paper, Appendix H](https://raw.githubusercontent.com/mlresearch/v306/main/assets/qu26a/qu26a.pdf#page=38) measures a million-row table with 800,000 training and 200,000 test rows. TALENT retains its configurable million-training-row default. |
 | Other registered methods | Full fold | No additional TALENT dataset cap. An estimator may select a smaller context internally. |
+
+Both TabICL papers benchmark inference on 500-feature tables with offloading. Runtime and memory depend on the table and hardware. Set `general.sample_size` to a row count, fraction or `"all"` to change the training budget. TALENT applies this setting to each training fold. Validation and test rows are counted separately.
 
 For example, [TabFM](https://github.com/google-research/tabfm) samples contexts
 for ensemble members, [TabDPT](https://github.com/layer6ai-labs/TabDPT-inference)
