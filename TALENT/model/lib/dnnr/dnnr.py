@@ -6,6 +6,8 @@ import abc
 import dataclasses
 import random as random_mod
 import warnings
+from functools import partial
+from numbers import Integral
 from typing import Any, Dict, List, Optional, Tuple, Type, Union
 # Source: https://github.com/younader/dnnr
 import numpy as np
@@ -115,7 +117,7 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
 
         self.nn_index: nn_index.BaseIndex
 
-        if isinstance(self.index, str):
+        if isinstance(self.index, (str, type)):
             index_cls = nn_index.get_index_class(self.index)
             self.nn_index = index_cls(**self.index_kwargs)
         else:
@@ -137,18 +139,12 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
             X_train (np.ndarray) with shape (n_samples, n_features)
             y_train (np.ndarray) with shape (n_samples, 1)
         """
-        self.derivatives_ = []
+        self.derivatives_ = [self._estimate_derivatives(x, y) for x, y in zip(X_train, y_train)]
 
-        for v in X_train:
-            indices, _ = self.nn_index.query_knn(
-                v, self.n_derivative_neighbors + 1
-            )
-            # ignore the first index as its the queried point itself
-            indices = indices[1:]
-
-            self.derivatives_.append(
-                self._estimate_derivatives(X_train[indices], y_train[indices])
-            )
+    @property
+    def n_derivative_neighbors_(self):
+        requested = 3 * self.n if self.n_derivative_neighbors == -1 else self.n_derivative_neighbors
+        return min(requested, self.m)
 
     def _get_scaler(self) -> InputScaling:
         """Returns the scaler object"""
@@ -171,8 +167,18 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
         self.n = n
         self.m = m
 
-        if self.n_derivative_neighbors == -1:
-            self.n_derivative_neighbors = 3 * self.n
+        if m == 0:
+            raise ValueError("DNNR requires at least one training row")
+        for count in (self.n_neighbors, self.n_derivative_neighbors):
+            if isinstance(count, bool) or not isinstance(count, Integral):
+                raise ValueError("neighbor counts must be integers")
+        if self.n_neighbors < 1 or (self.n_derivative_neighbors < 1 and self.n_derivative_neighbors != -1):
+            raise ValueError("neighbor counts must be positive, or -1 for automatic derivative neighbors")
+        y_train = np.asarray(y_train)
+        if y_train.shape == (m, 1):
+            y_train = y_train[:, 0]
+        if y_train.shape != (m,):
+            raise ValueError("DNNR requires one target per training row")
 
         if isinstance(self.solver, str):
             self.solver_ = create_solver(self.solver)
@@ -191,8 +197,9 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
         del X_train
         self.y_train = y_train
 
-        self.nn_index.fit(self.X_train, **self.index_kwargs)
+        self.nn_index.fit(self.X_train)
 
+        self.derivatives_ = None
         if self.precompute_derivatives:
             self._precompute_derivatives(self.X_train, y_train)
 
@@ -210,16 +217,6 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
     ) -> np.ndarray:
         self._check_valid_order(order)
 
-        def _create_2der_mat(mat: np.ndarray) -> np.ndarray:
-            """Creates 2-order matrix."""
-
-            der_mat = np.zeros((mat.shape[0], mat.shape[1] ** 2))
-            for i in range(mat.shape[0]):
-                der_mat[0, :] = (
-                    mat[i].reshape(-1, 1) @ mat[i].reshape(-1, 1).T
-                ).reshape(-1)
-            return der_mat
-
         deltas_1st = xs - query
 
         if self.fit_intercept:
@@ -234,7 +231,8 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
             deltas_2nd = 0.5 * np.power(xs - query, 2)
             deltas = np.concatenate([deltas_1st, deltas_2nd], axis=1)
         elif "2" == order:
-            deltas_2nd = _create_2der_mat(xs - query)
+            delta = xs - query
+            deltas_2nd = 0.5 * (delta[:, :, None] * delta[:, None, :]).reshape(len(delta), -1)
             deltas = np.concatenate([deltas_1st, deltas_2nd], axis=1)
         elif "3diag" == order:
             deltas_2nd = 0.5 * np.power(xs - query, 2)
@@ -255,7 +253,7 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
     ) -> np.ndarray:
 
         nn_indices, _ = self.nn_index.query_knn(
-            x, n_neighbors or self.n_derivative_neighbors
+            x, n_neighbors or self.n_derivative_neighbors_
         )
         ys = self.y_train[nn_indices] - y
         order = order or self.order
@@ -273,7 +271,8 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
         derivatives: np.ndarray,
         y: np.ndarray,
     ) -> np.ndarray:
-        intercept = derivatives[self.n] if self.fit_intercept else y
+        # The fitted coefficients describe differences from the neighbor's observed target.
+        intercept = y + derivatives[self.n] if self.fit_intercept else y
         x_delta = query - neighbor
 
         # perform taylor approximation to predict the point's label
@@ -303,15 +302,15 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
 
         predictions = []
         for v in self.scaler_.transform(X_test):
-            indices, _ = self.nn_index.query_knn(v, self.n_neighbors)
+            indices, _ = self.nn_index.query_knn(v, min(self.n_neighbors, self.m))
             predictions_of_neighbors = []
-            for i in range(self.n_neighbors):
+            for index in indices:
                 # get the neighbor's neighbors' features and labels
-                nn = self.X_train[indices[i]]
-                nn_y = self.y_train[indices[i]]
+                nn = self.X_train[index]
+                nn_y = self.y_train[index]
                 # gamma contains all estimated derivatives
                 if self.derivatives_ is not None:
-                    gamma = self.derivatives_[int(indices[i])]
+                    gamma = self.derivatives_[index]
                 else:
                     gamma = self._estimate_derivatives(nn, nn_y)
 
@@ -327,29 +326,35 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
         X_test: np.ndarray,
         y_test: Optional[np.ndarray] = None,
     ) -> list[DNNRPrediction]:
-        index = 0
+        """Explain each query using local models in the fitted feature coordinates.
+
+        For a query equal to a training point, exclude that point from its
+        explanation. Neighbor coordinates and their prediction functions use
+        the same feature scaling as the fitted index.
+        """
+        if not self.fitted_:
+            raise RuntimeError("DNNR is not fitted! Call fit() first.")
         predictions = []
-        for v in X_test:
+        for row, v in enumerate(self.scaler_.transform(X_test)):
             neighbors = []
-            indices, _ = self.nn_index.query_knn(v, self.n_neighbors + 1)
+            indices, _ = self.nn_index.query_knn(v, min(self.n_neighbors + 1, self.m))
 
             # if point is in the training set, we skip it
-            if np.allclose(v, self.X_train[indices[0]]):
+            if np.array_equal(v, self.X_train[indices[0]]):
                 indices = indices[1:]
-            else:
-                indices = indices[:-1]
+            if not len(indices):
+                raise ValueError("explaining a training point requires another training row")
 
-            for i in range(self.n_neighbors - 1):
-                # get the neighbhor's features and label
-                nn = self.X_train[indices[i]]
-                nn_y = self.y_train[indices[i]]
-                # get the neighbhors of this neighbhor
+            for index in indices[:self.n_neighbors]:
+                nn = self.X_train[index]
+                nn_y = self.y_train[index]
                 nn_indices, _ = self.nn_index.query_knn(
-                    nn, self.n_derivative_neighbors
+                    nn, self.n_derivative_neighbors_
                 )
-                nn_indices = nn_indices[1:]  # drop the neighbor itself
-                # Δx = X_{nn} - X_{i}
-                gamma = self._estimate_derivatives(nn, nn_y)
+                nn_indices = np.asarray(nn_indices)
+                nn_indices = nn_indices[nn_indices != index]
+                gamma = (self.derivatives_[index] if self.derivatives_ is not None
+                         else self._estimate_derivatives(nn, nn_y))
 
                 local_pred = self._compute_local_prediction(v, nn, gamma, nn_y)
                 neighbor_pred = NeighborPrediction(
@@ -360,21 +365,19 @@ class DNNR(sklearn.base.BaseEstimator, sklearn.base.RegressorMixin):
                     query=v,
                     local_prediction=local_pred,
                     derivative=gamma,
-                    intercept=nn_y if self.fit_intercept else gamma[self.n],
-                    prediction_fn=lambda query: self._compute_local_prediction(
-                        query, self.X_train[nn_indices], gamma, nn_y
-                    ),
+                    intercept=nn_y + gamma[self.n] if self.fit_intercept else nn_y,
+                    prediction_fn=partial(self._compute_local_prediction, neighbor=nn, derivatives=gamma, y=nn_y),
                 )
                 neighbors.append(neighbor_pred)
+            prediction = np.mean([n.local_prediction for n in neighbors])
             predictions.append(
                 DNNRPrediction(
-                    query=v,
-                    y_pred=np.mean([n.local_prediction for n in neighbors]),
-                    y_true=y_test[index] if y_test is not None else None,
+                    query=X_test[row],
+                    y_pred=np.clip(prediction, self.min_y, self.max_y) if self.clip else prediction,
+                    y_true=y_test[row] if y_test is not None else None,
                     neighbor_predictions=neighbors,
                 )
             )
-            index += 1
         return predictions
 
 
@@ -588,7 +591,8 @@ class LearnedScaling(InputScaling):
                 int(X_train.shape[0] / 2), X_train.shape[1] * 6
             )
             model = DNNR(
-                n_derivative_neighbors=n_derivative_neighbors, scaling=None
+                n_derivative_neighbors=n_derivative_neighbors, scaling=None,
+                index=self.index_cls(**self.index_kwargs),
             )
             model.fit(scaling * X_train, y_train)
             return sk_metrics.r2_score(y_val, model.predict(scaling * X_val))
@@ -641,7 +645,7 @@ class LearnedScaling(InputScaling):
             for idx in train_index:
                 v = X_train[idx]
                 y = y_train[idx]
-                indices, _ = index.query_knn(v * scaling[0], batch_size)
+                indices, _ = index.query_knn(v * scaling[0], min(batch_size, len(X_train)))
                 # skip `v` itself
                 indices = indices[1:]
                 nn_x = X_train[indices]
@@ -650,7 +654,6 @@ class LearnedScaling(InputScaling):
                 cost, grad = self._get_gradient(scaling, nn_x, nn_y, v, y)
 
                 if handle_possible_nans(grad):
-                    self.scaling_ = scaling
                     return self.scaling_
 
                 self.costs_history.append(cost)

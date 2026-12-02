@@ -33,6 +33,11 @@ DNNR model for regression using nearest neighbors and derivative approximation.
 * **predict(self, X_test)** - Make predictions.
 * **point_analysis(self, X_test, y_test=None)** - Analyze predictions for each point.
 
+Each neighbor's prediction function accepts coordinates on the fitted feature
+scale. Evaluating it at the neighbor record's ``query`` reproduces its
+``local_prediction``. An explanation for a training point excludes that
+point itself.
+
 
 .. code-block:: python
 
