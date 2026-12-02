@@ -19,7 +19,7 @@ class CatBoostMethod(classical_methods):
         print(args.config)
         self.is_regression = is_regression
         self.D = None
-        self.args.device = get_device()
+        self.args.device = get_device(getattr(args, "device", None))
         self.trlog = {}
         assert(args.cat_policy == 'indices')
 
@@ -50,23 +50,15 @@ class CatBoostMethod(classical_methods):
             X_val = np.concatenate([self.N['val'], self.C['val'].astype(str)], axis=1)
         # Only request GPU training when CUDA is actually available; otherwise
         # CatBoost raises a hard error on machines with no compatible GPU.
-        if self.args.gpu != 'cpu' and self.args.gpu != '' and torch.cuda.is_available():
+        if self.args.device.type == 'cuda' and self.args.gpu not in ('cpu', '') and torch.cuda.is_available():
             task_type = 'GPU'
         else:
             task_type = 'CPU'
-        self.model = CatBoostRegressor(
-            **model_config, 
-            task_type=task_type, 
-            random_state=self.args.seed, 
-            cat_features=cat_features, 
-            allow_writing_files=False
-        ) if self.is_regression else CatBoostClassifier(
-            **model_config, 
-            task_type=task_type, 
-            random_state=self.args.seed, 
-            cat_features=cat_features, 
-            allow_writing_files=False
-        )
+        options = dict(model_config)
+        options.setdefault("allow_writing_files", False)
+        estimator = CatBoostRegressor if self.is_regression else CatBoostClassifier
+        self.model = estimator(**options, task_type=task_type, random_state=self.args.seed,
+                               cat_features=cat_features)
         # if not train, skip the training process. such as load the checkpoint and directly predict the results
         if not train:
             return

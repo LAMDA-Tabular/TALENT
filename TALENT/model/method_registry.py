@@ -1,18 +1,7 @@
 """Unified method registry for TALENT.
 
-Single source of truth for every model's metadata: architecture, hardware,
-required preprocessing policy, output type, HPO support, etc. Replaces the
-giant if/elif chain in `utils.get_method()` and the hand-written argparse
-`choices` lists.
-
-The registry is also the basis of the public Python API in `TALENT.api`,
-where downstream code can introspect properties of a method without having
-to read its source.
-
-Each entry is derived from the actual `__init__` asserts in the method
-file (e.g. `assert(args.cat_policy == 'indices')`) plus inspection of the
-`predict()` return shape, so this is not aspirational — it documents what
-TALENT already requires today.
+The Python runner and CLI launchers use these specifications to select
+adapters, validate options and interpret predictions.
 
 Schema:
     name            : str  -- canonical model_type string used by the CLI
@@ -27,18 +16,19 @@ Schema:
     num_policy      : str | None -- forced num_policy or None
     supports_hpo    : bool
     supports_regression / supports_classification : bool
-    train_row_limit : int | None -- soft cap on training-set size (e.g.
-                      foundation models with limited context). The runner
-                      and HPO loops respect this when sampling.
+    train_row_limit : int | None -- default training rows supplied to the adapter.
+                      A foundation method's general.sample_size overrides it.
     weights         : str | None -- where a pre-trained model's weights come
                       from and how they are obtained (foundation models);
                       also shown when loading the weights fails.
     notes           : str
+    backend_distribution : str | None -- optional package name for version lookup
 """
 
 from __future__ import annotations
 
 import importlib
+from importlib import metadata
 import importlib.resources as _pkg_resources
 import os
 from dataclasses import dataclass, field
@@ -181,7 +171,7 @@ class Hardware(str, Enum):
 class OutputType(str, Enum):
     """What `predict()` returns for classification tasks.
 
-    Verified by reading each method's `predict()`:
+    Output types:
       - LOGITS:        raw network output, needs softmax/sigmoid externally
       - PROBABILITIES: already in [0,1] summing to 1 (e.g. predict_proba)
       - CLASS_LABELS:  hard predictions (regression-only methods, or models
@@ -219,6 +209,35 @@ class MethodSpec:
     train_row_limit: Optional[int] = None
     weights: Optional[str] = None
     notes: str = ""
+    backend_distribution: Optional[str] = None
+    max_features: Optional[int] = None
+    fit_role: str = "model_fit"
+
+    def backend_version(self) -> Optional[str]:
+        """Installed optional backend version, if declared and discoverable."""
+        if self.backend_distribution is None:
+            return None
+        try:
+            return metadata.version(self.backend_distribution)
+        except metadata.PackageNotFoundError:
+            return None
+
+    def preflight(self, checkpoint_path=None) -> Dict[str, Any]:
+        """Inspect local metadata without loading an estimator or downloading weights."""
+        return {
+            "method": self.name,
+            "supports_classification": self.supports_classification,
+            "supports_regression": self.supports_regression,
+            "supports_hpo": self.supports_hpo,
+            "recommended_hardware": self.hardware.value,
+            "train_row_limit": self.train_row_limit,
+            "max_features": self.max_features,
+            "fit_role": self.fit_role,
+            "backend_distribution": self.backend_distribution,
+            "backend_version": self.backend_version(),
+            "weights": self.weights,
+            "checkpoint_exists": None if checkpoint_path is None else os.path.exists(checkpoint_path),
+        }
 
     def get_class(self):
         """Lazy-import the method class from its module."""
@@ -323,7 +342,7 @@ _METHODS_DEEP = [
     _spec("node", "TALENT.model.methods.node", "NodeMethod",
           _DEEP, _GPU, _LOGITS, cat_policy=_ALL_CAT_POLICIES),
     _spec("tabcaps", "TALENT.model.methods.tabcaps", "TabCapsMethod",
-          _DEEP, _GPU, _LOGITS, cat_policy=_ALL_CAT_POLICIES,
+          _DEEP, _GPU, _PROBS, cat_policy=_ALL_CAT_POLICIES,
           supports_regression=False),
     _spec("tabnet", "TALENT.model.methods.tabnet", "TabNetMethod",
           _DEEP, _GPU, _PROBS, cat_policy=_ALL_CAT_POLICIES,
@@ -371,50 +390,54 @@ _METHODS_DEEP = [
     # `weights` documents where each model's pre-trained weights come from; it
     # is also shown when loading them fails (see `weights_download_hint`).
     _spec("tabpfn", "TALENT.model.methods.tabpfn", "TabPFNMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False, supports_regression=False,
-          train_row_limit=1_000,
+          train_row_limit=1_000, max_features=100,
           weights="Bundled with TALENT (TALENT/model/models/models_tabpfn/).",
           notes="TabPFN v1 (bundled). Up to 1k samples; classification only."),
     _spec("tabpfn_v2", "TALENT.model.methods.tabpfn_v2", "TabPFNMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False, train_row_limit=10_000,
           weights="Downloaded automatically from Hugging Face (Prior-Labs/TabPFN-v2-clf, "
                   "Prior-Labs/TabPFN-v2-reg) unless bundled under TALENT/model/models/models_tabpfn/.",
           notes="TabPFN v2 (bundled, Nature 2025)."),
     _spec("tabpfn_real", "TALENT.model.methods.tabpfn_real", "TabPFNRealMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False, supports_regression=False, train_row_limit=10_000,
           weights="Downloaded automatically from Hugging Face (Prior-Labs/TabPFN-v2-clf, "
                   "tabpfn-v2-classifier-finetuned-zk73skhh.ckpt) unless bundled under "
                   "TALENT/model/models/models_tabpfn/.",
-          notes="Real-TabPFN (continued pre-training on real datasets); classification only."),
+          notes="Real-TabPFN uses the historical TabPFN v2 checkpoint filename; classification only."),
     _spec("tabpfn_v2_5", "TALENT.model.methods.tabpfn_v2_5", "TabPFNv2_5Method",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
-          supports_hpo=False, train_row_limit=50_000,
+          supports_hpo=False, train_row_limit=100_000,
+          backend_distribution="tabpfn",
           weights=_TABPFN_WEIGHTS,
           notes="TabPFN v2.5 (PriorLabs Nov 2025; external `tabpfn>=8.0.0`, pinned via "
-                "ModelVersion.V2_5). ~50k rows x 2k features native context."),
+                "ModelVersion.V2_5). Prior Labs lists 100k rows for the local model."),
     _spec("tabpfn_v3", "TALENT.model.methods.tabpfn_v3", "TabPFNv3Method",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False, train_row_limit=1_000_000,
+          backend_distribution="tabpfn",
           weights=_TABPFN_WEIGHTS,
           notes="TabPFN v3 (external `tabpfn>=8.0.0`, pinned via ModelVersion.V3). "
                 "~1M-row context."),
     _spec("tabpfn_v3_5", "TALENT.model.methods.tabpfn_v3_5", "TabPFNv3_5Method",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False, train_row_limit=1_000_000,
+          backend_distribution="tabpfn",
           weights=_TABPFN_WEIGHTS,
           notes="TabPFN-3.5 (PriorLabs Sep 2026; external `tabpfn>=9.0.0`). "
-                "~1M rows x 20k features; set general.fast for TabPFN-3.5-Fast."),
+                "Up to 1M training rows within the device's memory budget; "
+                "set general.fast for TabPFN-3.5-Fast."),
     _spec("hyperfast", "TALENT.model.methods.hyperfast", "HyperFastMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False, supports_regression=False,
           weights="Downloaded automatically from figshare to $TALENT_CACHE_DIR/hyperfast/ "
@@ -428,90 +451,138 @@ _METHODS_DEEP = [
                   "the classification checkpoint is not publicly available.",
           notes="TabPTM meta-representation model; only the regression checkpoint is distributed."),
     _spec("tabicl", "TALENT.model.methods.tabicl", "TabICLMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
-          supports_hpo=False, supports_regression=False,
-          train_row_limit=500_000,
+          supports_hpo=False, supports_regression=False, train_row_limit=500_000,
           weights="Downloaded automatically from Hugging Face (jingang/TabICL-clf) unless "
                   "bundled under TALENT/model/models/models_tabicl/.",
           notes="TabICL v1.1 (bundled); classification only — use tabicl_v2 for regression."),
     _spec("tabicl_v2", "TALENT.model.methods.tabicl_v2", "TabICLv2Method",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False, train_row_limit=1_000_000,
+          backend_distribution="tabicl",
           weights="Downloaded automatically by the `tabicl` package from Hugging Face (jingang/TabICL).",
           notes="TabICL v2 (external `tabicl>=2.0.0`); supports regression."),
     _spec("mitra", "TALENT.model.methods.mitra", "MitraMethod",
-          _DEEP, _GPU, _LOGITS, cat_policy=("indices",),
+          _DEEP, _GPU, _LOGITS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False, train_row_limit=10_000,
           weights="Downloaded automatically from Hugging Face (autogluon/mitra-classifier, "
                   "autogluon/mitra-regressor) unless bundled under TALENT/model/models/models_mitra/.",
           notes="Mitra (Amazon Science). ICL with cross-attention; O(N_train * N_test) memory."),
     _spec("mitra_v2", "TALENT.model.methods.mitra_v2", "MitraV2Method",
-          _DEEP, _GPU, _LOGITS, cat_policy=("indices",),
+          _DEEP, _GPU, _LOGITS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
-          supports_hpo=False, train_row_limit=10_000,
+          supports_hpo=False,
           weights="Downloaded automatically from Hugging Face (autogluon/mitra-classifier-2, "
                   "autogluon/mitra-regressor-2) unless bundled under TALENT/model/models/models_mitra_v2/.",
-          notes="Mitra-v2 (AutoGluon, Sep 2026), zero-shot via the bundled Mitra code; the "
-                "1000-bin regression head is decoded with the mean over bins."),
+          notes="Mitra-v2 zero-shot. Selects prediction support from the full training fold."),
     _spec("limix", "TALENT.model.methods.limix", "LimiXMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False,
           weights="Downloaded automatically from Hugging Face (stable-ai/LimiX-16M) unless "
                   "bundled under TALENT/model/models/models_limix/.",
           notes="LimiX-16M (bundled LimiX v1 code); classifier returns probabilities."),
     _spec("limix_v2", "TALENT.model.methods.limix_v2", "LimiXV2Method",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False,
+          backend_distribution="ldm-limix",
           weights="Downloaded automatically from Hugging Face (stable-ai/LimiX-2, LimiX-2.ckpt) "
                   "unless bundled under TALENT/model/models/models_limix/.",
           notes="LimiX-2 (StableAI, Sep 2026; external `LimiX` package from GitHub, "
                 "Python >= 3.12). Classification with 2-10 classes."),
     _spec("tabdpt", "TALENT.model.methods.tabdpt", "TabDPTMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False,
+          backend_distribution="tabdpt",
           weights="Downloaded automatically by the `tabdpt` package from Hugging Face (Layer6/TabDPT).",
           notes="TabDPT (Layer 6 AI). ICL + retrieval; supports both "
                 "classification and regression. External `tabdpt` package."),
+    _spec("limix_v2_1016", "TALENT.model.methods.limix_v2", "LimiXV21016Method",
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
+          normalization="none", num_policy="none", supports_hpo=False,
+          backend_distribution="ldm-limix",
+          weights="stable-ai/LimiX-2-1016, LimiX-2-1016.ckpt",
+          notes="Retrained LimiX-2 checkpoint. Supports 2–10 classes or regression."),
+    _spec("tabdpt_v1_3", "TALENT.model.methods.tabdpt", "TabDPTv13Method",
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
+          normalization="none", num_policy="none", supports_hpo=False,
+          backend_distribution="tabdpt",
+          weights="Layer6/TabDPT, tabdpt1_3.safetensors",
+          notes="Requires tabdpt==1.3.*. Set general.model_weight_path for a local checkpoint."),
+    _spec("inpriora", "TALENT.model.methods.inpriora", "InprioraMethod",
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
+          normalization="none", num_policy="none", supports_hpo=False,
+          backend_distribution="inpriora",
+          weights="ai-for-data/inpriora",
+          notes="Local classification and regression with the optional Inpriora inference package."),
+    _spec("seldon", "TALENT.model.methods.seldon", "SeldonMethod",
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
+          normalization="none", num_policy="none", supports_hpo=False,
+          backend_distribution="neuralk-oss",
+          weights="Neuralk-AI/seldon (gated)",
+          notes="Local Seldon inference with neuralk-oss."),
+    _spec("seldon_mini", "TALENT.model.methods.seldon", "SeldonMiniMethod",
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
+          normalization="none", num_policy="none", supports_hpo=False,
+          backend_distribution="neuralk-oss",
+          weights="Neuralk-AI/seldon-mini (gated)",
+          notes="Local Seldon-mini inference with neuralk-oss."),
     _spec("tabfm", "TALENT.model.methods.tabfm", "TabFMMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False,
+          backend_distribution="tabfm",
           weights="Downloaded automatically by the `tabfm` package from Hugging Face "
                   "(google/tabfm-1.0.0-pytorch).",
           notes="TabFM v1.0.0 (Google Research). Zero-shot ICL foundation "
                 "model via optional `tabfm[pytorch]`; classification is "
                 "limited to 10 classes by the upstream model."),
     _spec("kumo_tabular", "TALENT.model.methods.kumo_tabular", "KumoTabularMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False,
+          backend_distribution="structured-data-models",
           weights="Downloaded automatically by `structured-data-models` from Hugging Face "
                   "(nvidia/Kumo-Tabular).",
           notes="NVIDIA Kumo Tabular (Sep 2026; external `structured-data-models`, "
                 "Python >= 3.11). Sizes small/medium/large via general.size."),
     _spec("causilo", "TALENT.model.methods.causilo", "CausiloMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False,
-          weights="Downloaded automatically by the `causilo` package from Hugging Face (nums-ai/causilo).",
+          backend_distribution="causilo",
+          weights="The installed causilo package selects its default checkpoint unless a local path is supplied.",
           notes="Causilo (Nums AI, Sep 2026; external `causilo`, PyTorch >= 2.13)."),
+    _spec("causilo_v1_0", "TALENT.model.methods.causilo", "Causilo10Method",
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
+          normalization="none", num_policy="none", supports_hpo=False,
+          backend_distribution="causilo",
+          weights="Task-specific classifier and regressor checkpoints from nums-ai/causilo.",
+          notes="Explicit Causilo 1.0 architecture through the version selector in causilo>=1.5.0."),
+    _spec("causilo_v1_5", "TALENT.model.methods.causilo", "Causilo15Method",
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
+          normalization="none", num_policy="none", supports_hpo=False,
+          backend_distribution="causilo",
+          weights="Task-specific classifier and regressor checkpoints from nums-ai/causilo-1.5.",
+          notes="Explicit Causilo 1.5 architecture. Requires causilo>=1.5.0."),
     _spec("tabldm", "TALENT.model.methods.tabldm", "TabLDMMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False,
+          backend_distribution="Xiaomi-TabLDM",
           weights="Downloaded automatically by the `tabldm` package from Hugging Face "
                   "(occams/Xiaomi-TabLDM).",
           notes="Xiaomi-TabLDM (Sep 2026; external `tabldm`, installed from GitHub)."),
     _spec("exaone_tabular", "TALENT.model.methods.exaone_tabular", "EXAONETabularMethod",
-          _DEEP, _GPU, _PROBS, cat_policy=("indices",),
+          _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False,
+          backend_distribution="exaonetabular",
           weights="Downloaded automatically by the `exaonetabular` package from Hugging Face "
                   "(LG-AI-Research/EXAONE-Tabular).",
           notes="EXAONE-Tabular (LG AI Research, 2026; external `exaonetabular`, "

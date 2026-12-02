@@ -50,7 +50,7 @@ class KDTreeIndex(BaseIndex):
         if not hasattr(self, "index"):
             raise ValueError("Index not fitted.")
         distances, indices = self.index.query([v], k=k)
-        return indices[0], distances[0][0]
+        return indices[0], distances[0]
 
 
 @dataclasses.dataclass

@@ -1,4 +1,5 @@
 from TALENT.model.methods.base import Method
+from TALENT.model.lib.query_batches import predict_in_batches, query_batch_size
 import torch
 import numpy as np
 import torch.nn.functional as F
@@ -51,13 +52,14 @@ class TabPFNMethod(Method):
         )
 
     def fit(self, data, info, train = True, config = None):
-        N, C, y = data
+        if config is not None:
+            self.reset_stats_withconfig(config)
+        N, C, y = self.limit_training_context(data)
         # if self.D is None:
         self.D = Dataset(N, C, y, info)
         self.N, self.C, self.y = self.D.N, self.D.C, self.D.y
         self.is_binclass, self.is_multiclass, self.is_regression = self.D.is_binclass, self.D.is_multiclass, self.D.is_regression
         self.data_format(is_train = True)
-        self.construct_model()
 
         sampled_Y = self.y['train']
         if self.N is not None and self.C is not None:
@@ -66,9 +68,15 @@ class TabPFNMethod(Method):
             sampled_X = self.C['train']
         else:
             sampled_X = self.N['train']
-        # Row cap: config['general']['sample_size'] override, else the
-        # registry's train_row_limit. Stratified to keep class proportions.
-        sampled_X, sampled_Y = self.subsample_train_rows(sampled_X, sampled_Y)
+        from TALENT.model.method_registry import get_method_spec
+
+        max_features = get_method_spec("tabpfn").max_features
+        if sampled_X.shape[1] > max_features:
+            raise ValueError(
+                f"TabPFN v1 supports up to {max_features} features after preprocessing; "
+                f"received {sampled_X.shape[1]}."
+            )
+        self.construct_model()
         tic = time.time()
         self.model.fit(sampled_X, sampled_Y, overwrite_warning=True)
         self.fit_time = time.time() - tic
@@ -84,7 +92,11 @@ class TabPFNMethod(Method):
             Test_X = self.N_test
         
         tic = time.time()
-        test_logit = self.model.predict_proba(Test_X)
+        size = query_batch_size(self.args.config.get("general") or {})
+        test_logit = predict_in_batches(
+            lambda start, stop: self.model.predict_proba(Test_X[start:stop]),
+            len(Test_X), size, retry_cuda_oom=torch.device(self.args.device).type == "cuda",
+        )
         self.predict_time = time.time() - tic
 
         test_label = self.y_test

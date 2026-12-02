@@ -10,29 +10,36 @@ from TALENT.model.lib.data import (
 import time
 
 
+def _classification_stage_loss(prior, update, labels):
+    """Second-order cross-entropy change for each row's proposed logit update."""
+    prior = torch.as_tensor(prior, device=update.device, dtype=update.dtype)
+    probabilities = prior.detach().expand_as(update).softmax(dim=-1)
+    centered = update - (probabilities * update).sum(dim=-1, keepdim=True)
+    curvature = (probabilities * centered.square()).sum(dim=-1)
+    linear = -centered.gather(1, labels.reshape(-1, 1)).squeeze(1)
+    return (linear + 0.5 * curvature).mean()
+
+
 class GrowNetMethod(Method):
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
         assert(args.cat_policy == 'indices')
         if is_regression:
             self.loss_f1 = torch.nn.MSELoss()
-            self.loss_f2 = torch.nn.MSELoss()
-        else:
-            self.loss_f1 = torch.nn.MSELoss(reduction='none')
-            self.loss_f2 = torch.nn.CrossEntropyLoss()
         self.sub_model_config = None
 
     def construct_model(self, model_config = None):
         if model_config == None:
             model_config = self.args.config['model']
-        self.sub_model_config = model_config
+        self.sub_model_config = dict(model_config)
         self.ensemble_model_config = self.args.config['ensemble_model']
         from TALENT.model.models.grownet import DynamicNet
         self.model = DynamicNet(
             categories = self.categories,
+            device=self.args.device,
             **self.ensemble_model_config
         )
-        self.model.to_cuda()
+        self.model.to_device(self.args.device)
 
     def fit(self, data, info, train = True, config = None):
         N,C,y = data
@@ -46,8 +53,6 @@ class GrowNetMethod(Method):
         self.data_format(is_train = True)
         self.construct_model()
         
-        if self.sub_model_config == None:
-            self.sub_model_config = self.args.config['model']
         if self.C:
             self.sub_model_config['feat_d'] = self.d_in + self.C['train'].shape[1] * self.ensemble_model_config['d_embedding']
         else:
@@ -71,8 +76,8 @@ class GrowNetMethod(Method):
                 lr=learning_rate, 
                 weight_decay=weight_decay
             )
-            self.model.to_train()
-            self.model.to_cuda()
+            self.model.to_eval()
+            self.model.to_device(self.args.device)
             if not self.args.use_float:
                 self.model.to_double()
                 m.double()
@@ -84,37 +89,28 @@ class GrowNetMethod(Method):
                         X_num, X_cat = None, X
                     else:
                         X_num, X_cat = X, None
-                    middle_feat, out = self.model.forward(X_num, X_cat)
-                    out = torch.as_tensor(out, dtype=torch.float64).cuda().view(-1, 1)
+                    middle_feat, prior = self.model.forward(X_num, X_cat)
+                    features = self.model.embed_input(X_num, X_cat).detach()
+                    _, update = m(features, middle_feat)
+                    update = self.model.boost_rate.detach() * update
                     if self.is_regression:
-                        # y is (B,) while out is (B,1): without the view the
-                        # subtraction broadcasts to (B,B) and the MSE below is
-                        # computed over wrong sample pairs.
-                        grad_direction = -(out - y.view(-1, 1))
-                        _, out = m(self.model.embed_input(X_num, X_cat), middle_feat)
-                        out = torch.as_tensor(out, dtype=torch.float64).cuda().view(-1, 1)
-                        loss = self.loss_f1(self.model.boost_rate * out, grad_direction)
+                        target = y.reshape_as(update) - torch.as_tensor(prior, device=y.device).detach()
+                        loss = self.loss_f1(update, target)
                     else:
-                        h = 1 / ((1 + torch.exp(y * out)) * (1 + torch.exp(-y * out)))
-                        grad_direction = y * (1.0 + torch.exp(-y * out))
-                        out = torch.as_tensor(out)
-                        _, out = m(self.model.embed_input(X_num, X_cat), middle_feat)
-                        out = torch.as_tensor(out, dtype=torch.float64).cuda().view(-1, 1)
-                        loss = self.loss_f1(self.model.boost_rate * out, grad_direction) # T
-                        loss = loss * h
-                        loss = loss.mean()
-                    m.zero_grad()
+                        loss = _classification_stage_loss(prior, update, y)
+                    self.optimizer.zero_grad()
                     loss.backward()
                     self.optimizer.step()
             
             self.model.add(m)
             if s > 0:
+                self.model.to_train()
                 lr_scaler = training_config['lr_scaler']
                 if s % 30 == 0:
                     learning_rate /= 2
                     weight_decay /= 2
                 self.optimizer = torch.optim.AdamW(
-                    m.parameters(), 
+                    self.model.parameters(),
                     lr=learning_rate/ lr_scaler, 
                     weight_decay=weight_decay
                 )
@@ -127,8 +123,7 @@ class GrowNetMethod(Method):
                         else:
                             X_num, X_cat = X, None
                         _, out = self.model.forward_grad(X_num, X_cat)
-                        out = torch.as_tensor(out, dtype=torch.float64).cuda()
-                        loss = self.loss_f2(out, y)
+                        loss = self.criterion(out, y)
                         self.optimizer.zero_grad()
                         loss.backward()
                         self.optimizer.step()
@@ -146,7 +141,7 @@ class GrowNetMethod(Method):
         
         ## Evaluation Stage
         self.model.to_eval()
-        self.model.to_cuda()
+        self.model.to_device(self.args.device)
         if not self.args.use_float:
             self.model.to_double()
         test_logit, test_label = [], []
@@ -174,7 +169,7 @@ class GrowNetMethod(Method):
             task_type = 'classification'
             measure = np.greater_equal
 
-        vres, metric_name = self.metric(test_logit, test_label, self.y_info)
+        vres, metric_name = self._native_metric(test_logit, test_label, self.y_info)
 
         print('epoch {}, val, loss={:.4f} {} result={:.4f}'.format(epoch, vl, task_type, vres[0]))
         from TALENT.model.lib.tuning_metric import select_objective
@@ -197,9 +192,10 @@ class GrowNetMethod(Method):
         self.model = DynamicNet.from_file(
             self.args.save_path + "/final-{}.pt".format(str(self.args.seed)),
             lambda stage: MLP_2HL.get_model(stage, argparse.Namespace(**self.sub_model_config)),
+            device=self.args.device,
         )
         self.model.to_eval()
-        self.model.to_cuda()
+        self.model.to_device(self.args.device)
         if not self.args.use_float:
             self.model.to_double()
         self.data_format(False, N, C, y)
@@ -226,7 +222,7 @@ class GrowNetMethod(Method):
             
         vl = self.criterion(test_logit, test_label).item()     
 
-        vres, metric_name = self.metric(test_logit, test_label, self.y_info)
+        vres, metric_name = self._native_metric(test_logit, test_label, self.y_info)
 
         # Denormalize regression predictions back to original scale
         if self.is_regression and self.y_info.get('policy') == 'mean_std':

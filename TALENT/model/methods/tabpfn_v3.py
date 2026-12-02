@@ -1,4 +1,5 @@
 from TALENT.model.methods.foundation_base import SklearnFoundationMethod
+from TALENT.model.lib.query_batches import predict_in_batches, query_batch_size
 
 
 class TabPFNv3Method(SklearnFoundationMethod):
@@ -21,6 +22,11 @@ class TabPFNv3Method(SklearnFoundationMethod):
     # be pinned (older 8.x without ``create_default_for_version``) the default
     # constructor still loads the right model.
     ALLOW_UNPINNED_FALLBACK = True
+
+    def _predict_raw(self, X):
+        size = query_batch_size(self.args.config.get("general") or {})
+        predict = super()._predict_raw
+        return predict_in_batches(lambda start, stop: predict(X[start:stop]), len(X), size)
 
     def _build_kwargs(self, cat_indices):
         general = self.args.config.get('general', {}) or {}
@@ -52,6 +58,9 @@ class TabPFNv3Method(SklearnFoundationMethod):
         general = self.args.config.get('general', {}) or {}
         n_est_default = 8 if self.is_regression else 4
         kwargs = self._build_kwargs(cat_indices)
+        # A local checkpoint override can select different weights from the release default.
+        self.resolved_checkpoint = kwargs.get('model_path') if isinstance(kwargs.get('model_path'), str) else None
+        self.resolved_model_version = self.MODEL_VERSION if kwargs.get('model_path') is None else None
         kwargs.setdefault('n_estimators', general.get('n_estimators', n_est_default))
 
         model_cls = TabPFNRegressor if self.is_regression else TabPFNClassifier
@@ -64,11 +73,16 @@ class TabPFNv3Method(SklearnFoundationMethod):
             # kwargs are applied as overrides, so a configured `model_path`
             # or `n_estimators` still takes precedence.
             self.model = model_cls.create_default_for_version(version, **kwargs)
-        elif self.ALLOW_UNPINNED_FALLBACK:
-            self.model = model_cls(**kwargs)
-        else:
-            raise ImportError(
-                f"{self.MODEL_NAME} is not available in the installed `tabpfn` package "
-                f"(ModelVersion.{self.MODEL_VERSION} not found). "
-                f"Install it via: pip install -U '{self.PACKAGE_REQUIREMENT}'."
-            )
+            return
+
+        if self.ALLOW_UNPINNED_FALLBACK:
+            from TALENT.model.method_registry import get_method_spec
+            installed = get_method_spec("tabpfn_v3").backend_version()
+            if installed and installed.split(".", 1)[0] == "8":
+                self.model = model_cls(**kwargs)
+                return
+        raise ImportError(
+            f"The installed `tabpfn` package cannot select {self.MODEL_NAME} "
+            f"(ModelVersion.{self.MODEL_VERSION}). "
+            f"Install it via: pip install -U '{self.PACKAGE_REQUIREMENT}'."
+        )

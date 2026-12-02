@@ -18,11 +18,14 @@ class DynamicNet:
         lr,
         categories: ty.Optional[ty.List[int]],
         d_embedding: ty.Optional[int],
+        device=None,
     ):
         self.models = []
         self.lr = lr
+        if device is None:
+            device = "cuda" if torch.cuda.is_available() else "cpu"
         self.boost_rate = nn.Parameter(
-            torch.tensor(lr, requires_grad=True, device="cuda")
+            torch.tensor(lr, requires_grad=True, device=device)
         )
         if categories is not None:
             category_offsets = torch.tensor([0] + categories[:-1]).cumsum(0)
@@ -44,7 +47,7 @@ class DynamicNet:
 
         if self.category_embeddings is not None:
             params.extend(self.category_embeddings.parameters())
-            params.append(self.boost_rate)
+        params.append(self.boost_rate)
         return params
 
     def zero_grad(self):
@@ -52,19 +55,29 @@ class DynamicNet:
             m.zero_grad()
 
     def to_cuda(self):
+        self.to_device("cuda")
+
+    def to_device(self, device):
         for m in self.models:
-            m.cuda()
+            m.to(device)
+        boost_rate = self.boost_rate.to(device)
+        if boost_rate is not self.boost_rate:
+            self.boost_rate = nn.Parameter(boost_rate)
         if self.category_embeddings is not None:
-            self.category_embeddings = self.category_embeddings.cuda()
-            self.category_offsets = self.category_offsets.cuda()
+            self.category_embeddings = self.category_embeddings.to(device)
+            self.category_offsets = self.category_offsets.to(device)
 
     def to_eval(self):
         for m in self.models:
             m.eval()
 
     def to_double(self):
+        if self.boost_rate.dtype != torch.float64:
+            self.boost_rate = nn.Parameter(self.boost_rate.double())
         for m in self.models:
             m.double()
+        if self.category_embeddings is not None:
+            self.category_embeddings.double()
 
     def to_train(self):
         for m in self.models:
@@ -76,7 +89,7 @@ class DynamicNet:
             if x_num is not None:
                 x = torch.cat([x_num, x_cat.view(x_cat.size(0), -1)], dim=-1)
             else:
-                x = x_cat.view(x_cat.size(0), -1).double()
+                x = x_cat.view(x_cat.size(0), -1)
         else:
             x = x_num
         return x
@@ -101,7 +114,7 @@ class DynamicNet:
 
     def forward_grad(self, x_num, x_cat):
         if len(self.models) == 0:
-            return None, self.c0
+            return None, 0
         # at least one model
         middle_feat_cum = None
         prediction = None
@@ -115,19 +128,19 @@ class DynamicNet:
                     self.embed_input(x_num, x_cat), middle_feat_cum
                 )
                 prediction += pred
-        # return middle_feat_cum, self.c0 + self.boost_rate * prediction
         return middle_feat_cum, self.boost_rate * prediction
 
     @classmethod
-    def from_file(cls, path, builder):
-        d = torch.load(path, weights_only=False)
-        net = DynamicNet( d['lr'], categories=None, d_embedding=None)
+    def from_file(cls, path, builder, device=None):
+        d = torch.load(path, map_location=device, weights_only=False)
+        net = cls(d['lr'], categories=None, d_embedding=None, device=device)
         net.boost_rate = d['boost_rate']
         if 'category_embeddings' in d:
             net.category_embeddings = d['category_embeddings']
             net.category_offsets = d['category_offsets']
         for stage, m in enumerate(d['models']):
-            submod = builder(stage)
+            dtype = next(value.dtype for value in m.values() if value.is_floating_point())
+            submod = builder(stage).to(dtype=dtype, device=device)
             submod.load_state_dict(m)
             net.add(submod)
         return net
@@ -163,7 +176,7 @@ class SpLinearFunc(torch.autograd.Function):
         if ctx.needs_input_grad[1]:
             grad_weight = (input.t().mm(grad_output)).t()
         if bias is not None and ctx.needs_input_grad[2]:
-            grad_bias = grad_output.sum(0).squeeze(0)
+            grad_bias = grad_output.sum(0)
 
         return grad_input, grad_weight, grad_bias
 
@@ -181,12 +194,23 @@ class SpLinear(nn.Module):
             self.bias = nn.Parameter(torch.Tensor(output_features))
         else:
             self.register_parameter('bias', None)
-        # TODO write a default initialization
         stdv = 1.0 / math.sqrt(self.weight.size(1))
-        self.weight.data.uniform_(-stdv, stdv)
+        nn.init.uniform_(self.weight, -stdv, stdv)
+        if self.bias is not None:
+            nn.init.uniform_(self.bias, -stdv, stdv)
 
     def forward(self, input):
         return splinear(input, self.weight, self.bias)
+
+
+def _batch_norm(layer, features):
+    # A final one-row minibatch has no sample variance. Use the running statistics.
+    if layer.training and features.shape[0] == 1:
+        return nn.functional.batch_norm(
+            features, layer.running_mean, layer.running_var,
+            layer.weight, layer.bias, training=False, eps=layer.eps,
+        )
+    return layer(features)
 
 
 class MLP_2HL(nn.Module):
@@ -206,12 +230,11 @@ class MLP_2HL(nn.Module):
     def forward(self, x, lower_f):
         if lower_f is not None:
             x = torch.cat([x, lower_f], dim=1)
-            x = self.bn2(x)
+            x = _batch_norm(self.bn2, x)
         out = self.lrelu(self.in_layer(x))
-        out = self.bn(out)
+        out = _batch_norm(self.bn, out)
         out = self.hidden_layer(out)
-        return out, self.out_layer(self.relu(out)).squeeze()
-        # return out, self.out_layer(self.relu(out))
+        return out, self.out_layer(self.relu(out)).squeeze(-1)
     @classmethod
     def get_model(cls, stage, opt):
         if stage == 0:

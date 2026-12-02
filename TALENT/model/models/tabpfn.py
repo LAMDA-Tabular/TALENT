@@ -15,7 +15,8 @@ from sklearn.preprocessing import PowerTransformer, QuantileTransformer, RobustS
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.preprocessing import LabelEncoder
 from sklearn.utils.multiclass import check_classification_targets
-from sklearn.utils.validation import check_X_y, check_array, check_is_fitted
+from sklearn.utils.validation import check_is_fitted
+from TALENT.model.lib.sklearn_compat import check_X_y, check_array
 from sklearn.utils import column_or_1d
 
 from TALENT.model.lib.tabpfn.utils import CustomUnpickler
@@ -151,7 +152,7 @@ class TabPFNClassifier(BaseEstimator, ClassifierMixin):
         """
         if self.no_grad:
             # Check that X and y have correct shape
-            X, y = check_X_y(X, y, force_all_finite=False)
+            X, y = check_X_y(X, y, ensure_all_finite=False)
         # Store the classes seen during fit
         y = self._validate_targets(y)
         self.label_encoder = LabelEncoder()
@@ -186,7 +187,7 @@ class TabPFNClassifier(BaseEstimator, ClassifierMixin):
 
         # Input validation
         if self.no_grad:
-            X = check_array(X, force_all_finite=False)
+            X = check_array(X, ensure_all_finite=False)
             X_full = np.concatenate([self.X_, X], axis=0)
             X_full = torch.tensor(X_full, device=self.device).float().unsqueeze(1)
         else:
@@ -229,4 +230,3 @@ class TabPFNClassifier(BaseEstimator, ClassifierMixin):
         if return_winning_probability:
             return y, p.max(axis=-1)
         return y
-    

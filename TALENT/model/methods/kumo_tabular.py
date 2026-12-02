@@ -21,7 +21,6 @@ Setup (Python >= 3.11):
 """
 
 import time
-from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -34,6 +33,7 @@ from TALENT.model.lib.data import (
     data_nan_process,
 )
 from TALENT.model.method_registry import weights_download_hint
+from TALENT.benchmark.measurement import timed_call
 from TALENT.model.methods.base import Method
 from TALENT.model.methods.foundation_base import resolve_n_estimators
 from TALENT.model.utils import probability_nll
@@ -41,9 +41,8 @@ from TALENT.model.utils import probability_nll
 _DEFAULT_NUM_ESTIMATORS = {"small": 8, "medium": 8, "large": 16}
 
 
-@lru_cache(maxsize=2)
 def _load_kumo_tabular(task, size, device):
-    """Load (and cache) the pretrained model; each fit() replaces the context."""
+    """Create an estimator with its own mutable, fitted context."""
     try:
         import sdm
     except ImportError as e:
@@ -81,6 +80,15 @@ class KumoTabularMethod(Method):
         assert args.num_policy == 'none'
         assert args.tune is not True
 
+        self._device = torch.device(self.args.device)
+        self._numerical_stypes = []
+        self._configure_backend()
+
+    def reset_stats_withconfig(self, config):
+        super().reset_stats_withconfig(config)
+        self._configure_backend()
+
+    def _configure_backend(self):
         general = self.args.config.get('general', {}) or {}
         self._size = general.get('size', 'large')
         if self._size not in _DEFAULT_NUM_ESTIMATORS:
@@ -92,8 +100,6 @@ class KumoTabularMethod(Method):
             self.args, _DEFAULT_NUM_ESTIMATORS[self._size], 'num_estimators'
         )
         self._low_cardinality = general.get('low_cardinality', 'infer')
-        self._device = torch.device(self.args.device)
-        self._numerical_stypes = []
 
     def data_format(self, is_train=True, N=None, C=None, y=None):
         # Missing numerical values reach the model as NaN, which Kumo Tabular
@@ -155,7 +161,9 @@ class KumoTabularMethod(Method):
         self.model = _load_kumo_tabular(task, self._size, self._device)
 
     def fit(self, data, info, train=True, config=None):
-        N, C, y = data
+        if config is not None:
+            self.reset_stats_withconfig(config)
+        N, C, y = self.limit_training_context(data)
         self.D = Dataset(N, C, y, info)
         self.N, self.C, self.y = self.D.N, self.D.C, self.D.y
         self.is_binclass, self.is_multiclass, self.is_regression = (
@@ -163,19 +171,13 @@ class KumoTabularMethod(Method):
         )
         self.data_format(is_train=True)
 
-        # Optional row cap via config['general']['sample_size'] (no registry
-        # limit). Subsample row indices so N, C and y stay aligned.
-        n_train = len(self.y['train'])
-        idx, y_train = self.subsample_train_rows(np.arange(n_train).reshape(-1, 1), self.y['train'])
-        idx = idx.reshape(-1)
-        N_train = None if self.N is None else self.N['train'][idx]
-        C_train = None if self.C is None else self.C['train'][idx]
-
+        N_train = None if self.N is None else self.N['train']
+        C_train = None if self.C is None else self.C['train']
         self._numerical_stypes = self._infer_numerical_stypes(N_train)
         x_train = self._to_table(N_train, C_train)
-        y_train = self._to_target(y_train)
+        y_train = self._to_target(self.y['train'])
         with weights_download_hint(getattr(self.args, 'model_type', 'kumo_tabular')):
-            self.construct_model()
+            timed_call("load_seconds", self.construct_model)
         generator = torch.Generator(device=self._device).manual_seed(self.args.seed)
 
         tic = time.time()

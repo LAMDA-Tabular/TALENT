@@ -19,7 +19,7 @@ Usage
 
 .. code-block:: bash
 
-   python train_model_deep.py --model_type trc --cat_policy indices
+   python test/train_model_deep.py --model_type trc --cat_policy indices --dataset bank --dataset_path example_datasets --seed_num 1
 
 The main parameters are defined in ``TALENT/configs/default/trc.json``.
 ``tau`` controls the ratio of approximated optimal validation representations,
