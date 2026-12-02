@@ -10,15 +10,13 @@ import numpy as np
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.metrics import accuracy_score, mean_squared_error
 
-from xrfm import RFM
-from xrfm.rfm_src.class_conversion import ClassificationConverter
-
-
 class RFMMethod(XRFMMethod):
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
 
     def construct_model(self, model_config = None, categorical_info = None):
+        from xrfm import RFM
+
         if model_config is None:
             model_config = self.args.config['model']
 
@@ -140,6 +138,7 @@ class RFMMethod(XRFMMethod):
             self.model.kernel_obj.bandwidth = checkpoint['bandwidth']
             self.model.centers = torch.as_tensor(self.N['train'], dtype=torch.float32, device=self.args.device)
             if not self.is_regression:
+                from xrfm.rfm_src.class_conversion import ClassificationConverter
                 self.model.class_converter = ClassificationConverter(mode='zero_one', n_classes=max(2, self.d_out))
         elif getattr(self.model, 'weights', None) is None:
             raise ValueError("This legacy RFM checkpoint contains no fitted weights. "

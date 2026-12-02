@@ -54,19 +54,11 @@ class CatBoostMethod(classical_methods):
             task_type = 'GPU'
         else:
             task_type = 'CPU'
-        self.model = CatBoostRegressor(
-            **model_config, 
-            task_type=task_type, 
-            random_state=self.args.seed, 
-            cat_features=cat_features, 
-            allow_writing_files=False
-        ) if self.is_regression else CatBoostClassifier(
-            **model_config, 
-            task_type=task_type, 
-            random_state=self.args.seed, 
-            cat_features=cat_features, 
-            allow_writing_files=False
-        )
+        options = dict(model_config)
+        options.setdefault("allow_writing_files", False)
+        estimator = CatBoostRegressor if self.is_regression else CatBoostClassifier
+        self.model = estimator(**options, task_type=task_type, random_state=self.args.seed,
+                               cat_features=cat_features)
         # if not train, skip the training process. such as load the checkpoint and directly predict the results
         if not train:
             return

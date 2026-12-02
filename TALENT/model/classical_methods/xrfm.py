@@ -12,8 +12,6 @@ import os.path as ops
 import time
 from sklearn.metrics import accuracy_score, mean_squared_error
 
-from xrfm import xRFM
-
 import torch
 import numpy as np
 
@@ -25,6 +23,8 @@ class XRFMMethod(classical_methods):
         assert(args.normalization == 'standard')
 
     def construct_model(self, model_config = None, categorical_info = None):
+        from xrfm import xRFM
+
         if model_config is None:
             model_config = self.args.config['model']
 

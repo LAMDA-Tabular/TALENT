@@ -225,9 +225,7 @@ def load_config(args, config=None, config_name=None):
     # save the config files
     with open(os.path.join(args.save_path,
                            '{}.json'.format('config' if config_name is None else config_name)), 'w') as fp:
-        args_dict = vars(args)
-        if 'device' in args_dict:
-            del args_dict['device']
+        args_dict = {key: value for key, value in vars(args).items() if key != 'device'}
         json.dump(args_dict, fp, sort_keys=True, indent=4)
 
     return args

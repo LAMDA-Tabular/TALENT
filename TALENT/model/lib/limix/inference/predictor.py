@@ -10,7 +10,7 @@ from ..utils.loading import load_model
 import torch
 from typing import List, Literal
 import random
-from sklearn.utils.validation import check_X_y, check_array
+from TALENT.model.lib.sklearn_compat import check_X_y, check_array
 from sklearn.preprocessing import LabelEncoder, OrdinalEncoder
 from sklearn.compose import ColumnTransformer, make_column_selector
 from sklearn.preprocessing import FunctionTransformer
@@ -250,8 +250,8 @@ class LimiXPredictor:
     def _predict_cls(self, x_train:np.ndarray, y_train:np.ndarray, x_test:np.ndarray) -> np.ndarray:
         np_rng = np.random.default_rng(self.seed)
         
-        x_train, y_train = self.validate_data(x_train, y_train, reset=True, validate_separately=False, accept_sparse=False, dtype=None, force_all_finite=False)
-        x_test = self.validate_data(x_test, reset=True, validate_separately=False, accept_sparse=False, dtype=None, force_all_finite=False)
+        x_train, y_train = self.validate_data(x_train, y_train, reset=True, accept_sparse=False, dtype=None, ensure_all_finite=False)
+        x_test = self.validate_data(x_test, reset=False, accept_sparse=False, dtype=None, ensure_all_finite=False)
         
         # "Concatenate x_train and x_test to ensure the preprocessing logic is completely consistent.
         x = np.concatenate([x_train, x_test], axis=0)
@@ -465,8 +465,8 @@ class LimiXPredictor:
     def _predict_reg(self, x_train:np.ndarray, y_train:np.ndarray, x_test:np.ndarray) -> np.ndarray:
         np_rng = np.random.default_rng(self.seed)
         
-        x_train, y_train = self.validate_data(x_train, y_train, reset=True, validate_separately=False, accept_sparse=False, dtype=None, force_all_finite=False)
-        x_test = self.validate_data(x_test, reset=True, validate_separately=False, accept_sparse=False, dtype=None, force_all_finite=False)
+        x_train, y_train = self.validate_data(x_train, y_train, reset=True, accept_sparse=False, dtype=None, ensure_all_finite=False)
+        x_test = self.validate_data(x_test, reset=False, accept_sparse=False, dtype=None, ensure_all_finite=False)
         
         # "Concatenate x_train and x_test to ensure the preprocessing logic is completely consistent.
         x = np.concatenate([x_train, x_test], axis=0)

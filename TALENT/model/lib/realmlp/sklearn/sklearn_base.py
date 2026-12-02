@@ -10,10 +10,10 @@ import torch
 import multiprocessing as mp
 from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin
 from sklearn.exceptions import DataConversionWarning
-from sklearn.metrics._dist_metrics import check_array
 from sklearn.preprocessing import OrdinalEncoder
 from sklearn.utils.multiclass import unique_labels
-from sklearn.utils.validation import check_is_fitted, check_X_y
+from sklearn.utils.validation import check_is_fitted
+from TALENT.model.lib.sklearn_compat import check_X_y, check_array
 
 from TALENT.model.lib.realmlp.alg_interfaces.alg_interfaces import AlgInterface
 from TALENT.model.lib.realmlp.alg_interfaces.base import SplitIdxs, InterfaceResources
@@ -108,7 +108,7 @@ class AlgInterfaceEstimator(BaseEstimator):
 
         # print(f'{X=}')
         # print(f'{y=}')
-        check_X_y(X, y, force_all_finite='allow-nan', multi_output=True)
+        check_X_y(X, y, ensure_all_finite='allow-nan', multi_output=True)
         X = to_normal_type(X)
         y = to_normal_type(y)  # need to convert array-like objects to arrays for self.is_y_1d_
 
@@ -339,7 +339,7 @@ class AlgInterfaceEstimator(BaseEstimator):
 
         # Input validation
         # if isinstance(X, np.ndarray):
-        check_array(X, force_all_finite='allow-nan')
+        check_array(X, ensure_all_finite='allow-nan')
 
         x_ds = self.x_converter_.transform(to_df(X))
         if torch.any(torch.isnan(x_ds.tensors['x_cont'])):
