@@ -20,6 +20,7 @@ from importlib import import_module
 from pathlib import Path
 
 from TALENT.model.methods.limix import LimiXMethod
+from TALENT.model.lib.query_batches import query_batch_size
 
 _INSTALL = "pip install git+https://github.com/limix-ldm-ai/LimiX.git (Python >= 3.12)"
 
@@ -88,9 +89,12 @@ class LimiXV2Method(LimiXMethod):
             seed = self.args.seed,
         )
         for k in ('mix_precision', 'softmax_temperature', 'outlier_remove_std',
-                  'average_before_softmax', 'test_batch_size', 'deterministic'):
+                  'average_before_softmax', 'deterministic'):
             if k in general:
                 kwargs[k] = general[k]
+        size = query_batch_size(general, general.get('test_batch_size'))
+        if size is not None:
+            kwargs['test_batch_size'] = size
         self.model = module.LimiXPredictor(**kwargs)
 
     def _predict_raw(self, x_query):

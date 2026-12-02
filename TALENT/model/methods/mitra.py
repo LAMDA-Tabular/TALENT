@@ -12,7 +12,7 @@ from TALENT.model.lib.data import (
     mse_safe_broadcast,
 )
 from TALENT.model.method_registry import weights_download_hint
-from TALENT.model.lib.query_batches import query_batch_size
+from TALENT.model.lib.query_batches import predict_in_batches, query_batch_size
 from TALENT.benchmark.measurement import timed_call, record_query_context
 import time
 
@@ -22,6 +22,12 @@ class MitraMethod(Method):
     # otherwise downloaded from these Hugging Face repos.
     BUNDLED_DIR = "models_mitra"
     HF_REPOS = {"cls": "autogluon/mitra-classifier", "reg": "autogluon/mitra-regressor"}
+
+    def _default_support_size(self):
+        return 8192
+
+    def _support_indices(self, y, size):
+        return torch.randperm(len(y))[:size]
 
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
@@ -96,9 +102,6 @@ class MitraMethod(Method):
         x_support = x_support.astype(np.float32)
         y_support = y_support.astype(np.float32 if self.is_regression else np.int64)
 
-        self.x_support = torch.from_numpy(x_support).to(self.args.device)  # [n_support, n_feat]
-        self.y_support = torch.from_numpy(y_support).to(self.args.device)  # [n_support]
-
         with weights_download_hint(getattr(self.args, 'model_type', 'mitra')):
             timed_call("load_seconds", self.construct_model)
         if not self.is_regression and self.n_classes > self.model.dim_output:
@@ -106,18 +109,23 @@ class MitraMethod(Method):
                 f"Mitra supports classification with at most {self.model.dim_output} "
                 f"classes; got {self.n_classes}."
             )
-        self._bins = None
-        if self.is_regression and self.model.dim_output > 1:
-            self.y_support = self._encode_regression_bins(self.y_support)
         general = self.args.config.get('general') or {}
-        max_samples_support = general.get('max_samples_support', 8192)
+        max_samples_support = general.get('max_samples_support', self._default_support_size())
         if isinstance(max_samples_support, bool) or not isinstance(max_samples_support, Integral) or max_samples_support < 1:
             raise ValueError("max_samples_support must be a positive integer")
         self._query_support_indices = None
-        if len(self.x_support) > max_samples_support:
-            self._query_support_indices = torch.randperm(len(self.x_support))[:max_samples_support]
-            self.x_support = self.x_support[self._query_support_indices]
-            self.y_support = self.y_support[self._query_support_indices]
+        if len(y_support) > max_samples_support:
+            self._query_support_indices = self._support_indices(y_support, max_samples_support)
+            x_support = x_support[self._query_support_indices.numpy()]
+        # Fit the regression scale to the training pool before selecting its support.
+        targets = torch.from_numpy(y_support)
+        self._bins = None
+        if self.is_regression and self.model.dim_output > 1:
+            targets = self._encode_regression_bins(targets)
+        if self._query_support_indices is not None:
+            targets = targets[self._query_support_indices]
+        self.x_support = torch.from_numpy(x_support).to(self.args.device)
+        self.y_support = targets.to(self.args.device)
         self.fit_time = 0  # Legacy adapter field. TALENT.run times the full fit call.
 
 
@@ -172,37 +180,26 @@ class MitraMethod(Method):
         record_query_context(n_obs_support, self._query_support_indices)
         
         tic = time.time()
-        results = []
         self.model.eval()
+        features_mask = torch.zeros((1, n_feat), dtype=torch.bool, device=self.args.device)
+        support_mask = torch.zeros((1, n_obs_support), dtype=torch.bool, device=self.args.device)
+
+        def score_batch(start, stop):
+            query = torch.from_numpy(Test_X[start:stop]).float().to(self.args.device)
+            query_mask = torch.zeros((1, len(query)), dtype=torch.bool, device=self.args.device)
+            logits = self.model(
+                x_support=self.x_support.unsqueeze(0), y_support=self.y_support.unsqueeze(0),
+                x_query=query.unsqueeze(0), padding_features=features_mask,
+                padding_obs_support=support_mask, padding_obs_query__=query_mask,
+            )
+            return logits.squeeze(0).cpu()
+
         with torch.no_grad():
-            for start in range(0, n_obs_query, max_samples_query):
-                end = min(start + max_samples_query, n_obs_query)
-                x_query_batch = torch.from_numpy(Test_X[start:end]).float().to(self.args.device)
-                batch_size = 1
-                batch_n_query = x_query_batch.shape[0]
-
-                x_support_batch = self.x_support.unsqueeze(0)  # [1, n_obs_support, n_feat]
-                y_support_batch = self.y_support.unsqueeze(0)  # [1, n_obs_support]
-                x_query_batch = x_query_batch.unsqueeze(0)     # [1, batch_n_query, n_feat]
-
-                # no padding
-                padding_features = torch.zeros((batch_size, n_feat), dtype=torch.bool, device=self.args.device)
-                padding_obs_support = torch.zeros((batch_size, n_obs_support), dtype=torch.bool, device=self.args.device)
-                padding_obs_query = torch.zeros((batch_size, batch_n_query), dtype=torch.bool, device=self.args.device)
-
-                test_logit = self.model(
-                    x_support=x_support_batch,
-                    y_support=y_support_batch,
-                    x_query=x_query_batch,
-                    padding_features=padding_features,
-                    padding_obs_support=padding_obs_support,
-                    padding_obs_query__=padding_obs_query,
-                ) # [1, batch_n_query, n_classes]
-
-                results.append(test_logit.squeeze(0).cpu())
+            test_logit = predict_in_batches(
+                score_batch, n_obs_query, max_samples_query,
+                retry_cuda_oom=torch.device(self.args.device).type == "cuda",
+            )
         self.predict_time = time.time() - tic
-
-        test_logit = torch.cat(results, dim=0)
         if not self.is_regression:
             test_logit = test_logit[:, :self.n_classes]
         elif self._bins is not None:

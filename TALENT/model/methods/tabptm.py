@@ -119,7 +119,9 @@ class TabPTMMethod(Method):
             self.model.double()
 
     def fit(self, data, info, train = True, config = None):
-        N, C, y = data
+        if config is not None:
+            self.reset_stats_withconfig(config)
+        N, C, y = self.limit_training_context(data)
         self.D = Dataset(N, C, y, info)
         self.N, self.C, self.y = self.D.N, self.D.C, self.D.y
         self.is_binclass, self.is_multiclass, self.is_regression = self.D.is_binclass, self.D.is_multiclass, self.D.is_regression

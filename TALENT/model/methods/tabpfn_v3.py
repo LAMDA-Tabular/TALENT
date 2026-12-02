@@ -1,4 +1,5 @@
 from TALENT.model.methods.foundation_base import SklearnFoundationMethod
+from TALENT.model.lib.query_batches import predict_in_batches, query_batch_size
 
 
 class TabPFNv3Method(SklearnFoundationMethod):
@@ -21,6 +22,11 @@ class TabPFNv3Method(SklearnFoundationMethod):
     # be pinned (older 8.x without ``create_default_for_version``) the default
     # constructor still loads the right model.
     ALLOW_UNPINNED_FALLBACK = True
+
+    def _predict_raw(self, X):
+        size = query_batch_size(self.args.config.get("general") or {})
+        predict = super()._predict_raw
+        return predict_in_batches(lambda start, stop: predict(X[start:stop]), len(X), size)
 
     def _build_kwargs(self, cat_indices):
         general = self.args.config.get('general', {}) or {}

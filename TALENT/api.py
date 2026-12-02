@@ -397,6 +397,10 @@ def run(
     tune_metric: Optional[Union[str, Scorer]] = None,
     scoring: Optional[Scorer] = None,
     return_validation_predictions: bool = False,
+    val_limit: Optional[int] = None,
+    test_limit: Optional[int] = None,
+    holdout_seed: int = 0,
+    holdout_timestamps=None,
     measure: bool = False,
     hash_checkpoint: bool = False,
     _benchmark_search=None,
@@ -460,6 +464,16 @@ def run(
         Append this metric to the evaluation of each seed.
     return_validation_predictions : bool, default False
         Retain raw validation predictions and available probabilities per seed.
+    val_limit, test_limit : int, optional
+        Maximum rows to evaluate in each supplied holdout. Selection is fixed
+        across tuning and model seeds, stratified for classification, and uniform
+        for regression. The original positions of reduced holdouts are in
+        ``result.provenance["holdout_indices"]``.
+    holdout_seed : int, default 0
+        Seed for selecting holdout rows independently of the model seed.
+    holdout_timestamps : dict, optional
+        Ordered timestamps keyed by 'val' or 'test'. For each supplied split
+        retain its most recent complete timestamp blocks within its row budget.
     tune_metric : str or Scorer, optional
         Metric optimised during hyper-parameter search (e.g. ``"AUC"``,
         ``"R2"``, ``"RMSE"``, ``"LogLoss"``). ``None`` (default) keeps TALENT's
@@ -540,6 +554,20 @@ def run(
         validate_tune_metric, assert_tune_metric_supported,
     )
     is_regression = info.get('task_type') == 'regression'
+    holdout_indices = {}
+    if val_limit is not None or test_limit is not None:
+        from TALENT.benchmark.splits import _limit_presplit_holdout
+        times = {} if holdout_timestamps is None else holdout_timestamps
+        if not isinstance(times, dict) or set(times) - {"val", "test"}:
+            raise ValueError("holdout_timestamps must be a mapping keyed by 'val' or 'test'")
+        val_seed, test_seed = np.random.SeedSequence(holdout_seed).spawn(2)
+        train_val_data, val_rows = _limit_presplit_holdout(
+            train_val_data, "val", val_limit, np.random.default_rng(val_seed), not is_regression, times.get("val")
+        )
+        test_data, test_rows = _limit_presplit_holdout(
+            test_data, "test", test_limit, np.random.default_rng(test_seed), not is_regression, times.get("test")
+        )
+        holdout_indices = {name: rows for name, rows in (("val", val_rows), ("test", test_rows)) if rows is not None}
     validate_tune_metric(args.tune_metric, is_regression=is_regression)
     if scoring is not None:
         if not isinstance(scoring, Scorer):
@@ -726,6 +754,7 @@ def run(
         save_path=getattr(args, "save_path", None),
         provenance={
             "method": model_type,
+            **({"holdout_indices": holdout_indices} if holdout_indices else {}),
             "configured_device": str(args.device),
             "backend_distribution": spec.backend_distribution,
             "backend_version": spec.backend_version(),

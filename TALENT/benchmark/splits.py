@@ -137,10 +137,20 @@ class BenchmarkSplit:
 
         if capture_support_ids and not options.get("measure"):
             raise ValueError("capture_support_ids requires measure=True")
+        if self.strategy == "temporal":
+            times = options.get("holdout_timestamps") or {}
+            for name in ("val", "test"):
+                limit = options.get(name + "_limit")
+                if isinstance(limit, Integral) and 0 < limit < len(getattr(self, name)) and name not in times:
+                    raise ValueError(f"provide holdout_timestamps for the capped temporal {name} rows")
         train_val, test = self.materialize(row_ids, N, C, y, allow_extra_rows=allow_extra_rows)
         with tracking_support(self.context if capture_support_ids else None):
             result = run(method, train_val, test, info, **options)
-        result.split_id = self.split_id
+        subsets = result.provenance.get("holdout_indices", {})
+        measured = replace(self, **{
+            name: tuple(getattr(self, name)[i] for i in indices) for name, indices in subsets.items()
+        }) if subsets else self
+        result.split_id = measured.split_id
         return result
 
 
@@ -222,15 +232,18 @@ def subsample_fold_training_indices(train_indices, *, limit, seed=0, labels=None
     if labels.shape != rows.shape or rows.ndim != 1:
         raise ValueError("labels must contain one value per training index")
     classes, counts = np.unique(labels, return_counts=True)
-    quotas = np.round((counts / len(rows)) * limit).astype(int)
+    if limit < len(classes):
+        raise ValueError(f"limit cannot cover all {len(classes)} training classes")
+    quotas = np.maximum(1, np.round((counts / len(rows)) * limit).astype(int))
     while quotas.sum() > limit:
         quotas[np.argmax(quotas)] -= 1
     while quotas.sum() < limit:
-        quotas[np.argmin(quotas)] += 1
+        available = np.flatnonzero(quotas < counts)
+        quotas[available[np.argmin(quotas[available])]] += 1
     selected = []
     for label, quota in zip(classes, quotas):
         members = np.flatnonzero(labels == label)
-        selected.append(rng.choice(members, size=min(quota, len(members)), replace=False))
+        selected.append(rng.choice(members, size=quota, replace=False))
     positions = np.concatenate(selected)
     rng.shuffle(positions)
     return rows[positions]
@@ -274,6 +287,31 @@ def _limit_rows(rows, limit, rng, stratify, timestamps, name):
             offsets = np.r_[0, np.cumsum(counts)]
             selected = np.concatenate([ordered[start:start + size] for start, size in zip(offsets, quota)])
     return tuple(rows[i] for i in np.sort(selected))
+
+
+def _limit_presplit_holdout(data, name, limit, rng, classification, timestamps):
+    """Apply the split planner's policy to aligned, already-partitioned arrays."""
+    if limit is None:
+        return data, None
+    labels = np.asarray(data[2][name])
+    n = len(labels)
+    if labels.shape not in ((n,), (n, 1)):
+        raise ValueError(f"{name} requires one target per row")
+    if timestamps is not None:
+        timestamps = _unit_index(timestamps)
+        if len(timestamps) != n:
+            raise ValueError(f"{name} requires one timestamp per row")
+    strata = labels.reshape(-1) if classification and timestamps is None else None
+    positions = _limit_rows(range(n), limit, rng, strata, timestamps, name + "_limit")
+    if len(positions) == n:
+        return data, None
+    from sklearn.utils import _safe_indexing
+    from sklearn.utils.validation import check_consistent_length
+
+    indices = list(positions)
+    check_consistent_length(*(part[name] for part in data if part is not None))
+    return tuple(None if part is None else {**part, name: _safe_indexing(part[name], indices)}
+                 for part in data), indices
 
 
 def make_split(row_ids, *, val_fraction=0.2, test_fraction=0.2, seed=0,

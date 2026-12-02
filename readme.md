@@ -79,6 +79,8 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 
 ## 📰 What's New
 
+- [2026-12] Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5, TabICL and Mitra-v2. Foundation models accept larger or smaller training budgets. Pre-split runs can limit individual holdouts and report which rows were scored.
+
 - [2026-11] Added [cross-validation](#cross-validation) with stratified, grouped and temporal folds, inner threshold selection, [fold-averaged Optuna tuning and resumable studies](#tuning-across-folds-and-resuming-a-run). Added fit, HPO and inference timing with explicit support-preparation metadata, [replayable splits and matched comparisons](#reproducible-benchmarks), and five foundation model releases (Seldon, Seldon-mini, Inpriora, LimiX-2-1016 and TabDPT 1.3). Corrected GrowNet's row-wise classification objective and joint correction. Fixed classification scoring, group ID handling, target leakage in leave-one-out and ordered categorical encoding, most-frequent imputation for empty categorical columns, training-context selection in HyperFast, Kumo Tabular and LimiX, constant-target regression folds in Mitra-v2, TabPFN v3 backend version selection, HPO metric and trial validation, and training or prediction errors in TabR, GRANDE, PTaRL, TabCaps, XGBoost and TabAutoPNPNet.
   Select Causilo 1.0 and 1.5 independently with `causilo_v1_0` and `causilo_v1_5`.
   TabICL v1 now validates data across supported scikit-learn versions and honours thread limits during prediction and restores the previous setting afterwards. TabFM can score query rows in chunks. The Python API can return validation predictions and use custom scorers for reporting, tuning and threshold selection. TabPTM classification now supplies its query labels to the threshold evaluator.
@@ -164,11 +166,11 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 40. **[xRFM](https://arxiv.org/abs/2508.10053)**: A tabular model that combines RFMs with an adaptive tree structure, enabling it to learn features local to data subsets and scale log-linearly with the number of samples.
 41. **[TabPFN v3](https://github.com/PriorLabs/TabPFN)**: TabPFN v3 (PriorLabs 2026), with native context up to ~1M rows × 200 features, 160-class support, and an optional thinking mode. Requires `pip install -U 'tabpfn>=8.0.0'`.
 42. **[TabICL v2](https://github.com/soda-inria/tabicl)**: TabICL v2 (ICML 2026), now supporting both classification and regression (via `TabICLRegressor`), with native quantile regression. Requires `pip install -U 'tabicl>=2.0.0'`.
-43. **[TabPFN v2.5](https://arxiv.org/abs/2511.08667)**: TabPFN v2.5 (PriorLabs, Nov 2025), the intermediate release between v2 and v3. Scales in-context learning to ~50k rows × 2k features. Requires `pip install -U 'tabpfn>=8.0.0'`.
+43. **[TabPFN v2.5](https://arxiv.org/abs/2511.08667)**: TabPFN v2.5 (PriorLabs, Nov 2025), the intermediate release between v2 and v3. Prior Labs lists up to 100,000 training rows for the local model. Requires `pip install -U 'tabpfn>=8.0.0'`.
 44. **[TabDPT](https://github.com/layer6ai-labs/TabDPT-inference)**: A tabular foundation model from Layer 6 AI that combines in-context learning with retrieval and self-supervised pre-training on real data, removing fixed context-size limits. Requires `pip install -U tabdpt`.
 45. **[TabFM](https://github.com/google-research/tabfm)**: Google's zero-shot tabular foundation model for classification and regression, using in-context learning over training rows as context. Requires `pip install -U "tabfm[pytorch]"`; the upstream model weights use the TabFM Non-Commercial License.
 46. **[TRC](https://arxiv.org/abs/2603.16569)**: A post-hoc Tabular Representation Corrector that freezes a trained backbone, learns to remove representation shift, and maps corrected representations into a compact light-embedding space.
-47. **[TabPFN-3.5](https://github.com/PriorLabs/TabPFN)**: TabPFN-3.5 (PriorLabs, Sep 2026), the successor of TabPFN-3 with native context up to ~1M rows × 20k features; set `general.fast` for the TabPFN-3.5-Fast checkpoint. Requires `pip install -U 'tabpfn>=9.0.0'`; the weights use a non-commercial license (for headless runs, set `TABPFN_TOKEN` after accepting it on the Prior Labs platform).
+47. **[TabPFN-3.5](https://github.com/PriorLabs/TabPFN)**: TabPFN-3.5 (PriorLabs, Sep 2026), the successor of TabPFN-3 with published maxima of 1M rows and 20k features; set `general.fast` for the TabPFN-3.5-Fast checkpoint. Requires `pip install -U 'tabpfn>=9.0.0'`; the weights use a non-commercial license (for headless runs, set `TABPFN_TOKEN` after accepting it on the Prior Labs platform).
 48. **[Kumo Tabular](https://github.com/NVIDIA/structured-data-models)**: NVIDIA's tabular foundation model (Sep 2026, small / medium / large via `general.size`) for classification and regression; weights under the commercially usable OpenMDW-1.1 license. Requires Python >= 3.11 and `pip install git+https://github.com/NVIDIA/structured-data-models.git`.
 49. **[Mitra-v2](https://arxiv.org/abs/2609.04540)**: The second-generation Mitra (AutoGluon, Sep 2026) for classification and regression (1000-bin distributional head), run zero-shot through TALENT's Mitra code.
 50. **[Causilo](https://github.com/nums-ai/causilo)**: Use `causilo_v1_0` for the original classifier and regressor or `causilo_v1_5` for [the 1.5 checkpoints](https://huggingface.co/nums-ai/causilo-1.5). Install the optional backend with `pip install "causilo>=1.5.0"`. Both methods explicitly select the architecture and use the installed backend's ensemble defaults. Pin the package version when reproducing a result. For example, 1.5.0 uses eight estimators for both tasks, while 1.5.1 defaults to four for 1.5 classification and eight for regression. Set `general.n_estimators` to fix the ensemble size. The existing `causilo` entry retains its eight-estimator configuration and backend-selected architecture.
@@ -328,6 +330,14 @@ when replaying a reduced split against the full table. For a custom
 selection strategy on an existing split, use `split.with_holdout_limits(...)`
 and pass labels or times keyed by row ID.
 
+For data that already has train, validation and test partitions, `run` and
+`run_from_dataset` accept the same two limits. They stratify classification
+holdouts and sample regression holdouts uniformly. Set `holdout_seed` for a
+specific draw or supply `holdout_timestamps={"val": val_times, "test": test_times}`
+for chronological selection. The timestamps follow the supplied order within
+each holdout. For every reduced holdout, `result.provenance["holdout_indices"]`
+records its original row positions in prediction order. Training rows are unchanged.
+
 **Measuring a run.** Every run reports three durations in seconds. `result.fit_time` and `result.predict_time` measure the final fit and test prediction calls, averaged across seeds. Individual times are in `result.per_seed`. `result.hpo_time` measures the Optuna search once across all seeds, including candidate training and validation. It is zero when tuning is disabled or an existing tuned configuration is loaded. Both CLIs report the shared search as `HPO_Time`. CUDA timings synchronise the configured device. Test timing includes preprocessing and metrics inside the adapter's prediction call and excludes the evaluator's separate threshold search. Use `result.fit_role` to interpret fit time. Frozen in-context adapters such as Mitra and LimiX report `context_setup` and `result.parameter_training_time == 0.0`. Their measured fit still includes support preparation and checkpoint loading performed inside the call. Ordinary estimators report `model_fit`, and pretrained backends that manage their own fit report `backend_fit`. For both, `parameter_training_time` is `None` because parameter updates are not timed separately. Older versions relied on adapter-specific timings, so historical times can differ.
 
 Pass `measure=True` for initialization, shared tuning time (including cache lookup), memory and provenance. Where instrumented, `load_seconds` measures backend initialization with checkpoint loading and overlaps fit time.
@@ -481,19 +491,19 @@ runs request one extra prediction pass only when these outputs are requested.
 
 #### Evaluation batches
 
-TabFM, TabPFN v2 and Real-TabPFN share an ordered query-batching routine.
-Set `config={"general": {"predict_chunk_size": 256}}` to score at most
-256 query rows per call with the same fitted training context. Mitra,
-Mitra-v2, Seldon and Seldon Mini accept the same setting through their native
-batching paths. Validation queries and test queries use the same adapter
-behavior. Benchmark metrics use each split's collected predictions.
-TabFM starts with the full query split by default. TabPFN v2 and Real-TabPFN
-start with up to 8,192 query rows. These three adapters retry CUDA memory
-failures with smaller batches down to one row. The training context size
-and ensemble size are separate settings.
-The benchmark keeps the holdout's predictions in memory for scoring.
-Batching bounds query work per call. A fixed training context and independent
-query rows are required for predictions to agree across batch sizes.
+A query batch controls how many rows the fitted model predicts at once. All
+selected validation and test rows are collected in their original order before
+scoring. Set `config={"general": {"predict_chunk_size": 256}}` to request
+batches of at most 256 rows in TabPFN v1, v2, Real-TabPFN, v2.5, v3 and
+v3.5, TabFM, Mitra v1 and v2, Seldon and Seldon-mini. LimiX-2 and its 1016
+release forward this setting to the publisher's `test_batch_size`.
+
+TabPFN v1 and TabFM start with the entire query by default, bundled TabPFN v2
+and Real-TabPFN start with up to 8,192 rows, and Mitra starts with up to
+1,024. These adapters retry a CUDA out-of-memory error with smaller query
+batches while keeping the fitted context. Other backends retain their own
+batching and memory policies. Batching bounds memory per prediction call.
+The benchmark still needs enough host memory to collect the predictions.
 
 Introspect or filter methods via the unified registry:
 
@@ -513,21 +523,35 @@ for s in TALENT.list_methods(
 
 Both the CLI scripts and the Python API are backed by the same `MethodSpec` registry, which dispatches to the registered adapter. New adapters also need default and search-space configurations.
 
-The `train_row_limit` field in `TALENT.get_method_spec(name)` gives the training-row ceiling used by TALENT. The adapter applies its ceiling to each training fold before fitting preprocessing. Set `config['general']['sample_size']` to request a smaller context. Foundation adapters also honor this setting when a configuration is supplied directly to `method.fit(data, info, config=...)`. Use `config['general']['n_estimators']` to set the ensemble size when the method supports it.
+#### Training rows and prediction context
 
-The ceilings below describe TALENT's adapters. Model authors report recommended sizes and measured operating points, which can depend on feature count, device and inference options.
+`TALENT.get_method_spec(name).train_row_limit` is the default maximum number of
+rows supplied from a training fold. `None` supplies the whole fold. To override
+a foundation model's default, set `config["general"]["sample_size"]` to a
+positive integer, a fraction such as `0.5`, or `"all"`. Integer `1` selects
+one row and float `1.0` selects every row. The adapter samples before fitting
+preprocessing. Model-specific context selection and available memory still
+govern prediction. For any estimator, a split's `with_context(k)` can also
+specify exactly which training rows to use.
 
-| Adapter | TALENT training ceiling | Basis |
+| Adapter | Default training-row budget | Source and interpretation |
 | --- | ---: | --- |
-| TabPFN v1 | 1,000 | [Original evaluation range](https://arxiv.org/abs/2207.01848). |
-| TabPFN v2 and Real-TabPFN v2 | 10,000 | [TabPFN v2 evaluation range](https://www.nature.com/articles/s41586-024-08328-6). Real-TabPFN uses the v2 adapter and [its pinned checkpoint filename](https://huggingface.co/Prior-Labs/TabPFN-v2-clf). |
-| TabPFN v2.5 | 50,000 | The [release report](https://storage.googleapis.com/prior-labs-tabpfn-public/reports/TabPFN_2_5_tech_report.pdf) gives 50,000 as its design target and reports results up to 100,000. |
-| TabPFN 3 and 3.5 | 1,000,000 | The [TabPFN-3 report](https://priorlabs.ai/technical-reports/tabpfn-3) and [TabPFN-3.5 report](https://storage.googleapis.com/prior-labs-tabpfn-public/reports/tabpfn-v3.5-report.pdf) demonstrate this scale on GPUs. The joint row and feature budgets differ across versions. |
-| TabICL v1.1 and v2 | 500,000 and 1,000,000 | [Authors' scalability guidance](https://github.com/soda-inria/tabicl#faq) for offloaded inference. These are resource-dependent operating points. |
-| Mitra v1 | 10,000 | [AutoGluon's v1 fit guard](https://auto.gluon.ai/stable/tutorials/tabular/tabular-foundational-models.html). The TALENT adapter uses at most 8,192 rows as prediction support by default. |
-| Mitra-v2 | 10,000 | TALENT's zero-shot adapter reuses Mitra v1's training ceiling and 8,192-row default support setting. The authors' [fine-tuned and bagged release recipe](https://arxiv.org/html/2609.04540v1#S3.SS1) uses up to 16,384 support rows for binary classification and 32,768 for multiclass classification and regression. |
+| TabPFN v1 | 1,000 | The [authors' recommended range](https://arxiv.org/abs/2207.01848). The bundled implementation warns above 1,024. |
+| TabPFN v2 and Real-TabPFN v2 | 10,000 | The [local v2 release](https://docs.priorlabs.ai/models) and its [real-data checkpoint](https://huggingface.co/Prior-Labs/TabPFN-v2-clf). |
+| TabPFN v2.5 | 100,000 | [Current local model specifications](https://docs.priorlabs.ai/models). The [SDK](https://github.com/PriorLabs/TabPFN/blob/main/src/tabpfn/inference_config.py) also provides a more conservative 50,000-row pretraining guard. TALENT defaults to `ignore_pretraining_limits=True` for this adapter. |
+| TabPFN v3 and v3.5 | 1,000,000 each | [Prior Labs' local model specifications](https://docs.priorlabs.ai/models). Feasible combinations of rows and features depend on the version and available memory. |
+| Mitra v1 | 10,000 | [AutoGluon's v1 fit guard](https://auto.gluon.ai/stable/tutorials/tabular/tabular-foundational-models.html). TALENT's default prediction support is 8,192 rows. |
+| Mitra-v2 | Full fold | The [authors' release](https://huggingface.co/autogluon/mitra-finetune) specifies a prediction support budget of 16,384 rows for binary and 32,768 for multiclass and regression. TALENT uses these budgets in its zero-shot adapter and balances a sampled binary support. Set `general.max_samples_support` to change this budget for either Mitra version. |
+| TabICL v1 and v2 | Full fold | The [authors' scalability examples](https://github.com/soda-inria/tabicl#faq) depend on hardware and offloading. |
+| Other registered methods | Full fold | No additional TALENT dataset cap. An estimator may select a smaller context internally. |
 
-A registry entry without a ceiling can still have backend-specific context choices and memory constraints. See the model's own documentation for its supported operating range.
+For example, [TabFM](https://github.com/google-research/tabfm) samples contexts
+for ensemble members, [TabDPT](https://github.com/layer6ai-labs/TabDPT-inference)
+retrieves or samples support and [Seldon](https://github.com/Neuralk-AI/neuralk_oss)
+uses a per-member context and batches queries. [EXAONE](https://github.com/LGAI-Research/EXAONE-Tabular/blob/main/src/exaonetabular/config.py)
+configures a 100,000-row support and a 1,024-row query batch in its runtime.
+A benchmark can evaluate more than 1,024 rows with that model. A smaller
+`val_limit` or `test_limit` explicitly changes which observations are scored.
 
 **Pre-trained weights.** Foundation models download their weights automatically on first use (from the Hugging Face Hub, or figshare for HyperFast) unless the checkpoint is bundled under `TALENT/model/models/`; `TALENT.get_method_spec(name).weights` states the source of each model. If loading the weights fails, the error names the source and the usual fixes:
 

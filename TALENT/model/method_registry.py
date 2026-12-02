@@ -16,9 +16,8 @@ Schema:
     num_policy      : str | None -- forced num_policy or None
     supports_hpo    : bool
     supports_regression / supports_classification : bool
-    train_row_limit : int | None -- maximum number of training-context rows (e.g.
-                      foundation models with limited context). The runner
-                      and HPO loops respect this when sampling.
+    train_row_limit : int | None -- default training rows supplied to the adapter.
+                      A foundation method's general.sample_size overrides it.
     weights         : str | None -- where a pre-trained model's weights come
                       from and how they are obtained (foundation models);
                       also shown when loading the weights fails.
@@ -415,11 +414,11 @@ _METHODS_DEEP = [
     _spec("tabpfn_v2_5", "TALENT.model.methods.tabpfn_v2_5", "TabPFNv2_5Method",
           _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
-          supports_hpo=False, train_row_limit=50_000,
+          supports_hpo=False, train_row_limit=100_000,
           backend_distribution="tabpfn",
           weights=_TABPFN_WEIGHTS,
           notes="TabPFN v2.5 (PriorLabs Nov 2025; external `tabpfn>=8.0.0`, pinned via "
-                "ModelVersion.V2_5). TALENT uses the original 50k-row design target."),
+                "ModelVersion.V2_5). Prior Labs lists 100k rows for the local model."),
     _spec("tabpfn_v3", "TALENT.model.methods.tabpfn_v3", "TabPFNv3Method",
           _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
@@ -455,14 +454,13 @@ _METHODS_DEEP = [
           _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
           supports_hpo=False, supports_regression=False,
-          train_row_limit=500_000,
           weights="Downloaded automatically from Hugging Face (jingang/TabICL-clf) unless "
                   "bundled under TALENT/model/models/models_tabicl/.",
           notes="TabICL v1.1 (bundled); classification only — use tabicl_v2 for regression."),
     _spec("tabicl_v2", "TALENT.model.methods.tabicl_v2", "TabICLv2Method",
           _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
-          supports_hpo=False, train_row_limit=1_000_000,
+          supports_hpo=False,
           backend_distribution="tabicl",
           weights="Downloaded automatically by the `tabicl` package from Hugging Face (jingang/TabICL).",
           notes="TabICL v2 (external `tabicl>=2.0.0`); supports regression."),
@@ -476,11 +474,10 @@ _METHODS_DEEP = [
     _spec("mitra_v2", "TALENT.model.methods.mitra_v2", "MitraV2Method",
           _DEEP, _GPU, _LOGITS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",
-          supports_hpo=False, train_row_limit=10_000,
+          supports_hpo=False,
           weights="Downloaded automatically from Hugging Face (autogluon/mitra-classifier-2, "
                   "autogluon/mitra-regressor-2) unless bundled under TALENT/model/models/models_mitra_v2/.",
-          notes="Mitra-v2 (AutoGluon, Sep 2026), zero-shot via the bundled Mitra code with "
-                "TALENT's 10k training ceiling and 8192-row default prediction context."),
+          notes="Mitra-v2 zero-shot. Selects prediction support from the full training fold."),
     _spec("limix", "TALENT.model.methods.limix", "LimiXMethod",
           _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
           normalization="none", num_policy="none",

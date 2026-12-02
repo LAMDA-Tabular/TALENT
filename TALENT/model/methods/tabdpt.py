@@ -2,9 +2,8 @@
 
 TabDPT (`Layer 6 AI <https://github.com/layer6ai-labs/TabDPT-inference>`_)
 is a tabular foundation model that combines in-context learning with
-retrieval and self-supervised pre-training on real data. Unlike TabPFN /
-TabICL it does not have a hard context-size limit -- the retrieval step
-selects the most relevant rows from the training set for each query.
+retrieval and self-supervised pre-training on real data. Its retrieval step
+selects a context from the supplied training set for each query.
 
 The wrapper uses the upstream ``tabdpt`` package (sklearn-compatible
 API: ``TabDPTClassifier`` / ``TabDPTRegressor``; weights are downloaded

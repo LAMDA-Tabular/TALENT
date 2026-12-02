@@ -1,4 +1,5 @@
 from TALENT.model.methods.base import Method
+from TALENT.model.lib.query_batches import predict_in_batches, query_batch_size
 import torch
 import numpy as np
 import torch.nn.functional as F
@@ -91,7 +92,11 @@ class TabPFNMethod(Method):
             Test_X = self.N_test
         
         tic = time.time()
-        test_logit = self.model.predict_proba(Test_X)
+        size = query_batch_size(self.args.config.get("general") or {})
+        test_logit = predict_in_batches(
+            lambda start, stop: self.model.predict_proba(Test_X[start:stop]),
+            len(Test_X), size, retry_cuda_oom=torch.device(self.args.device).type == "cuda",
+        )
         self.predict_time = time.time() - tic
 
         test_label = self.y_test

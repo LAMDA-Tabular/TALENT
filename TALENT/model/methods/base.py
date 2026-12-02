@@ -84,30 +84,31 @@ class Method(object, metaclass=abc.ABCMeta):
         """
         Resolve the effective training-row cap for this method.
 
-        The registry sets the maximum. A per-run ``sample_size`` may lower it
-        using a positive row count or a fraction of the available rows.
+        Use the registry default unless the caller supplies a count, fraction
+        or "all". A model can still select its own support from these rows.
         """
         general = self.args.config.get('general', {}) or {}
         sample_size = general.get('sample_size')
-        from TALENT.model.method_registry import get_method_spec
-        try:
-            limit = get_method_spec(self.args.model_type).train_row_limit
-        except (KeyError, AttributeError):
-            limit = None
         if sample_size is None:
-            return limit
+            from TALENT.model.method_registry import get_method_spec
+            try:
+                return get_method_spec(self.args.model_type).train_row_limit
+            except (KeyError, AttributeError):
+                return None
+        if isinstance(sample_size, str) and sample_size == "all":
+            return None
         if isinstance(sample_size, bool) or not isinstance(sample_size, Real):
-            raise ValueError("sample_size must be a positive integer or a fraction between 0 and 1")
+            raise ValueError("sample_size must be a positive integer, a fraction in (0, 1], or 'all'")
         if isinstance(sample_size, Integral):
             if sample_size < 1:
                 raise ValueError("sample_size must be a positive integer")
         else:
-            if not 0 < sample_size < 1:
-                raise ValueError("a fractional sample_size must be between 0 and 1")
+            if not 0 < sample_size <= 1:
+                raise ValueError("a fractional sample_size must be in (0, 1]")
             sample_size = int(n_rows * sample_size)
             if sample_size == 0:
                 raise ValueError("sample_size selects zero training rows")
-        return sample_size if limit is None else min(sample_size, limit)
+        return int(sample_size)
 
 
     def subsample_train_rows(self, X, y):

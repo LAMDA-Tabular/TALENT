@@ -33,6 +33,16 @@ the training size while holding validation and test rows fixed. Call
 per-seed measurements in ``result.measurements``. The existing runner also
 accepts ``measure=True`` for datasets with their own splits.
 
+By default, validation and test keep every row. Set ``val_limit`` or
+``test_limit`` on a split builder, on ``cross_validate`` (outer folds), or
+on ``run`` with pre-split data. For an already partitioned dataset, the
+runner stratifies classification and samples regression uniformly. Supply
+``holdout_timestamps`` keyed by split for the latest complete time blocks.
+Reduced holdouts have their original positions in
+``result.provenance["holdout_indices"]`` when sampled by ``run``.
+For a foundation model, ``general.sample_size`` overrides its default
+training-row budget with a positive count, a fraction, or ``"all"``.
+
 ``result_record`` extracts one metric from a run. ``compare_runs`` takes
 these records and the planned dataset and split IDs. It returns coverage,
 matched rankings, fit and prediction costs, and paired differences against a
