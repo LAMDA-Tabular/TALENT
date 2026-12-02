@@ -28,6 +28,12 @@ Both entry points return a ``RunResult``. For classifiers with probabilistic
 outputs, ``predict_proba`` has one column per class. Binary threshold tuning
 uses the validation split. Regressors return predictions in target units.
 
+To evaluate several folds, call
+``TALENT.cross_validate_from_dataset("LogReg", "bank", "./example_datasets", cv=5)``.
+This partitions the original training and validation rows and reserves the
+dataset's original test set. Ordinary runs use the supplied split. A larger
+``seed_num`` repeats that same split with different model seeds.
+
 Use ``TALENT.get_method_spec(name)`` to check supported tasks, preprocessing,
 hyperparameter tuning and weights. Calling ``spec.preflight()`` reads local
 package metadata. See :doc:`dependencies` for optional backends and

@@ -49,13 +49,12 @@ from numbers import Integral, Real
 import warnings
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
 import importlib.resources as pkg_resources
 import numpy as np
 
 from TALENT.benchmark.scoring import Scorer
-from TALENT.benchmark.cv import CrossValidationResult, cross_validate, cross_validate_from_dataset, make_folds
 from TALENT.model.method_registry import (
     METHOD_REGISTRY,
     MethodSpec,
@@ -69,6 +68,9 @@ from TALENT.model.method_registry import (
     classical_method_names,
     all_method_names,
 )
+
+if TYPE_CHECKING:
+    from TALENT.benchmark.cv import CrossValidationResult, cross_validate, cross_validate_from_dataset, make_folds
 
 
 # ----------------------------------------------------------------------------
@@ -499,6 +501,11 @@ def run(
     if hash_checkpoint and not measure:
         raise ValueError("hash_checkpoint requires measure=True")
 
+    for option in ("cv", "hpo_cv", "threshold_cv", "resume_dir"):
+        if arg_overrides.get(option) is not None:
+            raise ValueError(f"{option} is a cross-validation option. Use TALENT.cross_validate() "
+                             "or TALENT.cross_validate_from_dataset() to run folds.")
+
     # Build args if not provided. With a pre-built args object, preserve its
     # values unless the caller explicitly passes the matching optional kwarg.
     if args is None:
@@ -785,6 +792,19 @@ def run_from_dataset(
     train_val_data, test_data, info = get_dataset(dataset, dataset_path)
     return run(model_type, train_val_data, test_data, info,
                dataset=dataset, dataset_path=dataset_path, **kwargs)
+
+
+def __getattr__(name):
+    if name in {"CrossValidationResult", "cross_validate", "cross_validate_from_dataset", "make_folds"}:
+        from TALENT import benchmark
+        value = getattr(benchmark, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()).union(__all__))
 
 
 __all__ = [
