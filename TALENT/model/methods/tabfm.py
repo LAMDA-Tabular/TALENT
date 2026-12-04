@@ -30,6 +30,8 @@ from TALENT.model.utils import probability_nll
 class TabFMMethod(Method):
     """TabFM zero-shot classifier/regressor wrapper."""
 
+    supports_train_only = True
+
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
         assert args.normalization == "none"

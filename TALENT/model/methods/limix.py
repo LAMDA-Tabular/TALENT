@@ -27,6 +27,8 @@ class LimiXMethod(Method):
     CHECKPOINT = "LimiX-16M.ckpt"
     HF_REPO = "stable-ai/LimiX-16M"
 
+    supports_train_only = True
+
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
         assert args.normalization == 'none'

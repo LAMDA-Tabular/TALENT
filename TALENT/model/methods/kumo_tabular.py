@@ -73,6 +73,8 @@ def _target_vector(values):
 class KumoTabularMethod(Method):
     """NVIDIA Kumo Tabular (in-context tabular foundation model)."""
 
+    supports_train_only = True
+
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
         assert args.normalization == 'none'

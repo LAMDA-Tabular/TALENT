@@ -314,13 +314,14 @@ def data_enc_process(N_data, C_data, cat_policy, y_train = None, ord_encoder = N
             assert('test' in C_data.keys())
             for column_idx in range(C_data['test'].shape[1]):
                 C_data['test'][:, column_idx][C_data['test'][:, column_idx] == unknown_value] = mode_values[column_idx]
-        elif 'val' in C_data.keys():
+        elif 'train' in C_data:
             mode_values = []
             for column in C_data['train'].T:
                 known_values = column[column != unknown_value].astype(np.int64)
                 mode_values.append(int(np.argmax(np.bincount(known_values))))
-            for column_idx in range(C_data['val'].shape[1]):
-                C_data['val'][:, column_idx][C_data['val'][:, column_idx] == unknown_value] = mode_values[column_idx]
+            if 'val' in C_data:
+                for column_idx in range(C_data['val'].shape[1]):
+                    C_data['val'][:, column_idx][C_data['val'][:, column_idx] == unknown_value] = mode_values[column_idx]
 
         if cat_policy == 'indices':
             result = (N_data, C_data)

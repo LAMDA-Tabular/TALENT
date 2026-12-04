@@ -424,7 +424,9 @@ def run(
     model_type : str
         Name from the registry (``TALENT.list_methods()`` to enumerate).
     train_val_data : (N, C, y)
-        Tuple of dicts keyed by 'train' / 'val', as returned by
+        Tuple of dicts keyed by 'train' / 'val'. With a fixed-configuration
+        adapter supporting train-only fits, the 'val' key may be omitted from
+        every dict. The standard training and validation form is returned by
         :func:`TALENT.model.lib.data.get_dataset`. Each element may be
         ``None`` if the dataset has no numerical / categorical features.
     test_data : (N, C, y)
@@ -462,7 +464,7 @@ def run(
         Print the method and seed at the start of each fit.
     tune_threshold : bool, default True
         For binary classification only: tune the decision threshold on
-        the validation split (already required by TALENT) to maximise the
+        the supplied validation split to maximise the
         ``threshold_metric``, and apply that threshold when computing
         Accuracy / F1 / Avg_Recall / Avg_Precision. Threshold-independent
         metrics (LogLoss, AUC, Brier, ECE) are unaffected. Has no effect
@@ -566,6 +568,16 @@ def run(
         validate_tune_metric, assert_tune_metric_supported,
     )
     is_regression = info.get('task_type') == 'regression'
+    train_only = "val" not in train_val_data[2]
+    if train_only:
+        if any(set(part) != {"train"} for part in train_val_data if part is not None):
+            raise ValueError("Train-only inputs must consistently contain only the 'train' partition")
+        if args.tune or return_validation_predictions or val_limit is not None or (
+            holdout_timestamps is not None and "val" in holdout_timestamps
+        ):
+            raise ValueError("HPO, validation predictions and validation limits require validation rows")
+        if info.get("task_type") == "binclass" and tune_threshold and decision_threshold is None:
+            raise ValueError("Threshold tuning requires validation rows; set tune_threshold=False")
     holdout_indices = {}
     if val_limit is not None or test_limit is not None:
         from TALENT.benchmark.splits import _limit_presplit_holdout
@@ -617,6 +629,8 @@ def run(
         )
 
     method_cls = spec.get_class()
+    if train_only and not getattr(method_cls, "supports_train_only", False):
+        raise ValueError(f"{model_type} requires validation rows; use a positive val_fraction")
     from TALENT.benchmark.measurement import elapsed_call, measuring, timed_call
 
     thresholds = {}
@@ -690,7 +704,7 @@ def run(
             )
             if meter is not None:
                 meter.data["train_rows"] = len(train_val_data[2]["train"])
-                meter.data["validation_rows"] = len(train_val_data[2]["val"])
+                meter.data["validation_rows"] = len(train_val_data[2].get("val", ()))
                 meter.finish(method, spec, len(test_data[2]["test"]), hash_checkpoint)
                 measurements["seeds"].append(meter.data)
         vl = eval_result["loss"]

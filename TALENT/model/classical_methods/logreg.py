@@ -5,6 +5,8 @@ import pickle
 import time
 
 class LogRegMethod(classical_methods):
+    supports_train_only = True
+
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
         assert(not is_regression)
@@ -23,7 +25,8 @@ class LogRegMethod(classical_methods):
             return
         tic = time.time()
         self.model.fit(self.N['train'], self.y['train'])
-        self._record_best_res(self.N['val'])
+        if 'val' in self.y:
+            self._record_best_res(self.N['val'])
         time_cost = time.time() - tic
         with open(ops.join(self.args.save_path , 'best-val-{}.pkl'.format(self.args.seed)), 'wb') as f:
             pickle.dump(self.model, f)

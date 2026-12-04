@@ -18,6 +18,9 @@ import time
 
 
 class MitraMethod(Method):
+
+    supports_train_only = True
+
     # Checkpoint locations: bundled under TALENT/model/models/<BUNDLED_DIR>/{cls,reg}/,
     # otherwise downloaded from these Hugging Face repos.
     BUNDLED_DIR = "models_mitra"

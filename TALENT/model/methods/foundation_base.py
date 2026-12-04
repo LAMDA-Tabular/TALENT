@@ -54,6 +54,8 @@ def resolve_n_estimators(args, default, *legacy_keys):
 class SklearnFoundationMethod(Method):
     """Base class for pre-trained, sklearn-style tabular foundation models."""
 
+    supports_train_only = True
+
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
         assert args.normalization == 'none'

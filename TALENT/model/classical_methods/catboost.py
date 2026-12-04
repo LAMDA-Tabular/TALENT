@@ -14,6 +14,8 @@ import torch
 from sklearn.metrics import accuracy_score, mean_squared_error
 
 class CatBoostMethod(classical_methods):
+    supports_train_only = True
+
     def __init__(self, args, is_regression):
         self.args = args
         print(args.config)
@@ -41,13 +43,14 @@ class CatBoostMethod(classical_methods):
         from catboost import CatBoostClassifier, CatBoostRegressor
         
         cat_features = list(range(self.n_num_features, self.n_num_features + self.n_cat_features))
-        if self.C is None:
-            X_train,X_val = self.N['train'],self.N['val']
-        elif self.N is None:
-            X_train,X_val = self.C['train'],self.C['val']
-        else:
-            X_train = np.concatenate([self.N['train'], self.C['train'].astype(str)], axis=1)
-            X_val = np.concatenate([self.N['val'], self.C['val'].astype(str)], axis=1)
+        def features(part):
+            if self.C is None:
+                return self.N[part]
+            if self.N is None:
+                return self.C[part]
+            return np.concatenate([self.N[part], self.C[part].astype(str)], axis=1)
+
+        X_train = features('train')
         # Only request GPU training when CUDA is actually available; otherwise
         # CatBoost raises a hard error on machines with no compatible GPU.
         if self.args.device.type == 'cuda' and self.args.gpu not in ('cpu', '') and torch.cuda.is_available():
@@ -55,6 +58,15 @@ class CatBoostMethod(classical_methods):
         else:
             task_type = 'CPU'
         options = dict(model_config)
+        fit_config = deepcopy(self.args.config['fit'])
+        has_validation = 'val' in self.y
+        if not has_validation:
+            if fit_config.get('eval_set') is not None:
+                raise ValueError("An external eval_set is incompatible with train-only fitting")
+            for key in ('early_stopping_rounds', 'od_type', 'od_wait', 'od_pval', 'use_best_model'):
+                options.pop(key, None)
+                fit_config.pop(key, None)
+            self.args.config = {**self.args.config, 'model': options.copy(), 'fit': fit_config.copy()}
         options.setdefault("allow_writing_files", False)
         estimator = CatBoostRegressor if self.is_regression else CatBoostClassifier
         self.model = estimator(**options, task_type=task_type, random_state=self.args.seed,
@@ -62,12 +74,14 @@ class CatBoostMethod(classical_methods):
         # if not train, skip the training process. such as load the checkpoint and directly predict the results
         if not train:
             return
-        fit_config = deepcopy(self.args.config['fit'])
         fit_config.pop('n_bins')
-        fit_config['eval_set'] = (X_val, self.y['val'])
+        if has_validation:
+            X_val = features('val')
+            fit_config['eval_set'] = (X_val, self.y['val'])
         tic = time.time()
         self.model.fit(X_train, self.y['train'],**fit_config)
-        self._record_best_res(X_val)
+        if has_validation:
+            self._record_best_res(X_val)
         time_cost = time.time() - tic
         with open(ops.join(self.args.save_path , 'best-val-{}.pkl'.format(self.args.seed)), 'wb') as f:
             pickle.dump(self.model, f)

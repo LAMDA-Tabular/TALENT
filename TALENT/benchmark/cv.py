@@ -52,14 +52,15 @@ def make_folds(row_ids, *, cv=5, val_fraction=0.2, seed=0, stratify=None,
     distinct timestamps. The gap counts timestamp blocks at both boundaries.
     Set vary_validation_seed=True to add the one-based fold number to the seed
     for each shuffled validation split. Outer test folds use the original seed.
-    Optional row limits apply after each fold is partitioned.
+    Set val_fraction=0 to use every development row for training. Optional
+    row limits apply after each fold is partitioned.
     """
     from sklearn.model_selection import TimeSeriesSplit
 
     ids = np.asarray(_ids(row_ids, "dataset"), dtype=object)
     _fold_count(cv, "cv")
-    if not 0 < val_fraction < 1:
-        raise ValueError("val_fraction must be between zero and one")
+    if isinstance(val_fraction, (bool, np.bool_)) or not 0 <= val_fraction < 1:
+        raise ValueError("val_fraction must be at least zero and less than one")
     if sum(x is not None for x in (groups, timestamps, stratify)) > 1:
         raise ValueError("choose one of stratify, groups or timestamps")
     if isinstance(gap, bool) or not isinstance(gap, Integral) or gap < 0 or (gap and timestamps is None):
@@ -91,6 +92,8 @@ def make_folds(row_ids, *, cv=5, val_fraction=0.2, seed=0, stratify=None,
     offsets = np.r_[0, np.cumsum(np.bincount(codes))]
 
     def members(selection):
+        if not len(selection):
+            return ()
         if temporal or groups is not None:
             selection = np.concatenate([ordered[offsets[u]:offsets[u + 1]] for u in selection])
         return tuple(ids[selection])
@@ -103,7 +106,9 @@ def make_folds(row_ids, *, cv=5, val_fraction=0.2, seed=0, stratify=None,
     holdout_times = _row_metadata(ids, timestamps) if limit_holdouts else None
     folds = []
     for fold_number, (development, test) in enumerate(partitions, start=1):
-        if temporal:
+        if temporal and val_fraction == 0:
+            train, val = development, development[:0]
+        elif temporal:
             boundary = len(development) - int(np.ceil(len(development) * val_fraction))
             if boundary <= gap:
                 raise ValueError("temporal fold has too little training history for validation and gap")
@@ -199,6 +204,8 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
     from .checkpoint import run_directory, run_identity
 
     spec = get_method_spec(method)
+    if val_fraction == 0 and (threshold_cv is not None or hpo_cv is not None):
+        raise ValueError("Nested threshold or hyperparameter selection requires a validation split")
     ids = _ids(row_ids, "dataset")
     labels = np.asarray(y)
     if labels.shape == (len(ids), 1):
@@ -241,6 +248,8 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
     args = options.get("args")
     tune = options.get("tune")
     tune = getattr(args, "tune", False) if tune is None else tune
+    if val_fraction == 0 and tune:
+        raise ValueError("Hyperparameter tuning requires a validation partition")
     search_folds = {}
     if hpo_cv is not None:
         _fold_count(hpo_cv, "hpo_cv")

@@ -81,7 +81,7 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 
 - [2026-12] The **[TALENT Leaderboard](https://huggingface.co/spaces/LAMDA-Tabular/TALENT-leaderboard)** is live. Explore benchmark results for tabular classification and regression.
 
-- [2026-12] Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5 and Mitra-v2, kept the standard single-split workflow independent of CV, and improved compatibility with newer NumPy and scikit-learn versions.
+- [2026-12] Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5 and Mitra-v2, added optional fixed-configuration evaluation with `val_fraction=0`, kept the standard single-split workflow independent of CV, and improved compatibility with newer NumPy and scikit-learn versions.
 
 - [2026-11] Added opt-in [cross-validation](#cross-validation), [cross-fold Optuna tuning and resumable studies](#tuning-across-folds-and-resuming-a-run), and separate fit, search, and prediction timing. Added Seldon, Seldon-mini, Inpriora, LimiX-2-1016, TabDPT 1.3, and explicit Causilo 1.0 and 1.5 entries. Fixed GrowNet's classification training.
 
@@ -352,6 +352,8 @@ Set `capture_support_ids=True` on a measured `split.run` to retain the ordered I
 The standard `TALENT.run()`, `TALENT.run_from_dataset()` and command-line scripts use the supplied training, validation and test split. Increasing `seed_num` repeats that split with different model seeds. With `tune=True`, ordinary Optuna tuning scores candidates on the supplied validation set and can reuse the saved best configuration.
 
 Choose `cross_validate()` or `cross_validate_from_dataset()` to create folds. Pass `hpo_cv` to the CV call with `tune=True` to score each candidate across inner folds, `threshold_cv` to choose a binary threshold from inner-fold predictions, or `resume_dir` to save fold results and continue an interrupted run. Each option can be used independently.
+
+For an evaluation with fixed model settings, pass `val_fraction=0` to `make_split()`, `make_folds()` or `cross_validate()`. Each split then uses its full development partition for training and keeps its test rows held out. Logistic regression, linear regression, CatBoost and supported foundation-model adapters accept this option. CatBoost runs for the configured number of iterations. Methods that need validation for model selection raise an error. For a direct `TALENT.run()` call, omit the `val` key from each input dictionary and set `tune_threshold=False` for binary classification. The split and CV helpers set this option automatically. A positive validation fraction is required for tuning or validation predictions.
 
 Use the row IDs, feature arrays and task information from the example above. The same runner accepts classical, neural and foundation model IDs.
 

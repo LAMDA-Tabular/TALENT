@@ -14,6 +14,9 @@ from TALENT.model.utils import probability_nll
 import time
 
 class TabPFNMethod(Method):
+
+    supports_train_only = True
+
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
         assert(is_regression == False)

@@ -20,7 +20,7 @@ def _ids(values, name):
         items = tuple(values)
     except TypeError as exc:
         raise ValueError(f"{name} must be an ordered sequence of row IDs") from exc
-    if not items or any(not isinstance(x, str) or not x for x in items):
+    if (not items and name != "val") or any(not isinstance(x, str) or not x for x in items):
         raise ValueError(f"{name} requires nonempty string row IDs")
     if len(set(items)) != len(items):
         raise ValueError(f"{name} contains duplicate row IDs")
@@ -71,6 +71,8 @@ class BenchmarkSplit:
         either mapping, sample uniformly without replacement. Replaying the
         reduced split with the full table requires `allow_extra_rows=True`.
         """
+        if val_limit is not None and not self.val:
+            raise ValueError("val_limit requires a validation partition")
         if stratify is not None and timestamps is not None:
             raise ValueError("choose stratify or timestamps for holdout limits")
         val_seed, test_seed = np.random.SeedSequence(seed).spawn(2)
@@ -125,7 +127,7 @@ class BenchmarkSplit:
             array = np.asarray(values)
             if array.ndim == 0 or len(array) != len(ids):
                 raise ValueError("all arrays must have one entry per dataset row ID")
-            training.append({part: array[selections[part]] for part in ("train", "val")})
+            training.append({part: array[selections[part]] for part in ("train", "val") if selections[part]})
             testing.append({"test": array[selections["test"]]})
         return tuple(training), tuple(testing)
 
@@ -137,6 +139,8 @@ class BenchmarkSplit:
 
         if capture_support_ids and not options.get("measure"):
             raise ValueError("capture_support_ids requires measure=True")
+        if not self.val:
+            options.setdefault("tune_threshold", False)
         if self.strategy == "temporal":
             times = options.get("holdout_timestamps") or {}
             for name in ("val", "test"):
@@ -189,6 +193,10 @@ def _row_metadata(ids, values):
 def _split_development(indices, val_fraction, seed, labels):
     from sklearn.model_selection import train_test_split
 
+    if val_fraction == 0 and not isinstance(val_fraction, (bool, np.bool_)):
+        from sklearn.utils import check_random_state
+
+        return check_random_state(seed).permutation(indices), indices[:0]
     return train_test_split(indices, test_size=val_fraction, random_state=seed,
                             stratify=None if labels is None else labels[indices])
 
@@ -322,13 +330,15 @@ def make_split(row_ids, *, val_fraction=0.2, test_fraction=0.2, seed=0,
     strictly ordered. Random and group splits randomize training-row order
     for nested context prefixes. Pass one class label per row as stratify
     for a stratified random split. Supply stable, non-sensitive row IDs.
-    Optional row limits reduce the resulting holdouts using the same metadata.
+    Set val_fraction=0 for a training and test split. Optional row limits
+    reduce the resulting holdouts using the same metadata.
     """
     ids = _ids(row_ids, "dataset")
     if sum(value is not None for value in (groups, timestamps, stratify)) > 1:
         raise ValueError("choose one of stratify, groups or timestamps")
-    if not (0 < val_fraction < 1 and 0 < test_fraction < 1 and val_fraction + test_fraction < 1):
-        raise ValueError("validation and test fractions must be positive and leave training data")
+    if (isinstance(val_fraction, (bool, np.bool_)) or not 0 <= val_fraction < 1
+            or not 0 < test_fraction < 1 or val_fraction + test_fraction >= 1):
+        raise ValueError("use a nonnegative validation fraction and a positive test fraction that leave training data")
 
     def limit_holdouts(split):
         if val_limit is None and test_limit is None:
@@ -351,11 +361,9 @@ def make_split(row_ids, *, val_fraction=0.2, test_fraction=0.2, seed=0,
         development, test = train_test_split(
             rows, test_size=n_test, random_state=seed, stratify=labels
         )
-        train, val = train_test_split(
-            development, test_size=n_val, random_state=seed, stratify=labels[development]
-        )
+        train, val = _split_development(development, n_val, seed, labels)
         classes = np.unique(labels)
-        if any(not np.array_equal(np.unique(labels[part]), classes) for part in (train, val, test)):
+        if any(not np.array_equal(np.unique(labels[part]), classes) for part in (train, val, test) if len(part)):
             raise ValueError("every stratified partition needs all classes; adjust the fractions or supply more rows")
 
         def row_ids_for(positions):
