@@ -41,8 +41,8 @@
             ],
             "min_child_weight": [
                 "loguniform",
-                1e-08,
-                100000.0
+                0.01,
+                10.0
             ],
             "subsample": [
                 "uniform",

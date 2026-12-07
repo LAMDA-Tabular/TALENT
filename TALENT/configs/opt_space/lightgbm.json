@@ -31,6 +31,10 @@
                 0.5,
                 1.0
             ],
+            "subsample_freq": [
+                "categorical",
+                [1]
+            ],
             "colsample_bytree": [
                 "uniform",
                 0.5,
