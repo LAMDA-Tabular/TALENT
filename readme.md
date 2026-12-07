@@ -79,9 +79,7 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 
 ## 📰 What's New
 
-- [2026-12] The **[TALENT Leaderboard](https://huggingface.co/spaces/LAMDA-Tabular/TALENT-leaderboard)** is live. Explore benchmark results for tabular classification and regression.
-
-- [2026-12] Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5 and Mitra-v2, added optional fixed-configuration evaluation with `val_fraction=0`, kept the standard single-split workflow independent of CV, and improved compatibility with newer NumPy and scikit-learn versions.
+- [2026-12] The **[TALENT Leaderboard](https://huggingface.co/spaces/LAMDA-Tabular/TALENT-leaderboard)** is live. Added **[TabAbax](https://github.com/tababax-research/TabAbax)** for local classification and regression. Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5 and Mitra-v2, added optional fixed-configuration evaluation with `val_fraction=0`, kept the standard single-split workflow independent of CV, and improved compatibility with newer NumPy and scikit-learn versions.
 
 - [2026-11] Added opt-in [cross-validation](#cross-validation), [cross-fold Optuna tuning and resumable studies](#tuning-across-folds-and-resuming-a-run), and separate fit, search, and prediction timing. Added Seldon, Seldon-mini, Inpriora, LimiX-2-1016, TabDPT 1.3, and explicit Causilo 1.0 and 1.5 entries. Fixed GrowNet's classification training.
 
@@ -176,6 +174,7 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 51. **[Xiaomi-TabLDM](https://github.com/xiaomi-research/xiaomi-tabldm)**: Xiaomi's tabular foundation model (Sep 2026) for classification and regression. Requires `pip install git+https://github.com/xiaomi-research/xiaomi-tabldm.git`; check the model card for the weights license.
 52. **[EXAONE-Tabular](https://github.com/LGAI-Research/EXAONE-Tabular)**: LG AI Research's tabular foundation model (2026) for classification and regression. Requires Python >= 3.11 and `pip install "exaonetabular @ git+https://github.com/LGAI-Research/EXAONE-Tabular.git"`; the weights are for research and education only. The released regressor can fail the publisher’s quantile-grid check on Windows with CPU or CUDA. Classification with the public weights was verified on CPU.
 53. **[LimiX-2](https://github.com/limix-ldm-ai/LimiX)**: The 400M-parameter successor of LimiX (StableAI, Sep 2026) for classification (2-10 classes) and regression. Requires Python >= 3.12 and `pip install git+https://github.com/limix-ldm-ai/LimiX.git`; the weights use the StableAI LimiX Non-Commercial License.
+54. **[TabAbax](https://arxiv.org/abs/2611.00562)**: A tabular foundation model for local classification and regression. Use `tababax` with the [optional backend and pretrained checkpoints](#selecting-a-foundation-model-release).
 
 
 🔧 If you want to check the **default hyperparameters and hyperparameter search spaces** of all methods, please visit:  
@@ -407,8 +406,11 @@ Use the method ID in `TALENT.run()`, `run_from_dataset()` or the deep-method CLI
 | `tabdpt_v1_3` | `pip install "tabdpt==1.3.*"` | Uses [Layer 6's 1.3 weights](https://huggingface.co/Layer6/TabDPT). The existing `tabdpt` ID supports other backend versions. |
 | `inpriora` | `pip install "scikit-learn>=1.6,<2" "inpriora @ git+https://github.com/ai-for-data/inpriora.git"` | Loads the [classifier or regressor](https://huggingface.co/ai-for-data/inpriora). For offline use, supply the task-specific local directory. |
 | `seldon`, `seldon_mini` | `pip install "neuralk-oss>=0.3.0"` | Local SDK inference with [Seldon](https://huggingface.co/Neuralk-AI/seldon) or [Seldon-mini](https://huggingface.co/Neuralk-AI/seldon-mini). Obtain access to the gated weights or supply a local model directory. |
+| `tababax` | `pip install "tababax @ git+https://github.com/tababax-research/TabAbax.git@1de24dd94ab40dc7671543c5c1575f7c8b908be0"` | Loads the task-specific [TabAbax checkpoint](https://huggingface.co/tababax-ai/TabAbax/tree/039e4f239d06a4d631e38c15bc23ef195ed8cf79) (CC BY-NC 4.0). Set `general.revision` to select a different revision. |
 
-All five entries accept `config["general"]["model_path"]`. LimiX and TabDPT expect a checkpoint file. Seldon and Inpriora expect a directory. TabDPT also accepts its native `model_weight_path` spelling.
+These entries accept `config["general"]["model_path"]` for local inference. LimiX, TabDPT and TabAbax expect a checkpoint file. Seldon and Inpriora expect a directory. TabDPT also accepts its native `model_weight_path` spelling.
+
+TabAbax uses eight ensemble members by default, configurable via `general.n_estimators`. Its backend manages query batching and context subsampling. Set `general.context_subsample=False` to disable the backend's automatic context subsampling. Fitting prepares the context with frozen weights.
 
 The LimiX 2.0 backend imports Triton even during CPU inference. On Windows, the local CPU checks used `triton-windows` for this dependency.
 
