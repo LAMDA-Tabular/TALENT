@@ -68,13 +68,15 @@ def resolve_bundled_path(relative: str) -> Optional[str]:
     return None
 
 
-def download_from_hf_hub(repo_id: str, filename: Optional[str] = None) -> str:
+def download_from_hf_hub(
+    repo_id: str, filename: Optional[str] = None, *, revision: Optional[str] = None
+) -> str:
     """Download a checkpoint from the Hugging Face Hub and return its local path.
 
     Fallback for checkpoints that are not bundled with the package. With
     ``filename`` a single file is fetched; without it the whole repository
-    snapshot is fetched and its directory is returned. Downloads are cached
-    by ``huggingface_hub``, so repeated runs do not re-download.
+    snapshot is fetched and its directory is returned. Pass ``revision`` to
+    select a release or commit. Downloads are cached by ``huggingface_hub``.
     """
     try:
         from huggingface_hub import hf_hub_download, snapshot_download
@@ -85,8 +87,8 @@ def download_from_hf_hub(repo_id: str, filename: Optional[str] = None) -> str:
             "`pip install huggingface_hub`, or place the checkpoint manually."
         ) from e
     if filename is not None:
-        return hf_hub_download(repo_id=repo_id, filename=filename)
-    return snapshot_download(repo_id=repo_id)
+        return hf_hub_download(repo_id=repo_id, filename=filename, revision=revision)
+    return snapshot_download(repo_id=repo_id, revision=revision)
 
 
 def talent_cache_dir() -> str:
@@ -532,6 +534,18 @@ _METHODS_DEEP = [
           backend_distribution="neuralk-oss",
           weights="Neuralk-AI/seldon-mini (gated)",
           notes="Local Seldon-mini inference with neuralk-oss."),
+    _spec("lattice", "TALENT.model.methods.lattice", "LatticeMethod",
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
+          normalization="none", num_policy="none", supports_hpo=False,
+          backend_distribution="hachure-lattice",
+          weights="hachure-ai/Lattice@v1.0.1 (cls.ckpt or reg.ckpt, CC BY-NC 4.0).",
+          notes="Lattice (~38M parameters). Supports CPU and CUDA."),
+    _spec("lattice_tiny", "TALENT.model.methods.lattice", "LatticeTinyMethod",
+          _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
+          normalization="none", num_policy="none", supports_hpo=False,
+          backend_distribution="hachure-lattice",
+          weights="hachure-ai/Lattice-tiny@v1.0.1 (cls.ckpt or reg.ckpt, CC BY-NC 4.0).",
+          notes="Lattice-tiny (~10M parameters). Supports CPU and CUDA."),
     _spec("tabfm", "TALENT.model.methods.tabfm", "TabFMMethod",
           _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",

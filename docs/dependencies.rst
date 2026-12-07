@@ -41,6 +41,7 @@ Some methods in TALENT require additional dependencies for specific tasks. If yo
 
   - ``inpriora``: ``pip install "scikit-learn>=1.6,<2" "inpriora @ git+https://github.com/ai-for-data/inpriora.git"``
   - ``seldon`` / ``seldon_mini``: ``pip install "neuralk-oss>=0.3.0"``. Local inference requires access to the gated weights or a local checkpoint directory.
+  - ``lattice`` / ``lattice_tiny``: ``pip install "hachure-lattice>=1.0.1"`` (Python >= 3.10, PyTorch >= 2.9). The task-specific CC BY-NC 4.0 weights download automatically at revision ``v1.0.1``. Set ``general.model_path`` to use a local checkpoint file.
 
   Check the selected method's weight source with ``TALENT.get_method_spec(name).weights``. The adapters for TabPFN v2, Real-TabPFN, TabICL, Mitra, Mitra-v2 and LimiX fetch their checkpoints from the Hugging Face Hub when they are not bundled, which needs ``huggingface_hub`` (listed in ``requirements.txt``). TabPFN v2.5 / v3 / 3.5 require accepting the model license once (set ``TABPFN_TOKEN`` on headless machines). On machines without internet access, run each model once on a connected machine and reuse the caches (``HF_HOME`` with ``HF_HUB_OFFLINE=1``, ``TABPFN_MODEL_CACHE_DIR``, ``TALENT_CACHE_DIR``).
 

@@ -79,6 +79,8 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 
 ## 📰 What's New
 
+- [2026-12] Added [Lattice and Lattice-tiny](https://github.com/hachure-ai/Lattice) for single-target classification and regression.
+
 - [2026-12] The **[TALENT Leaderboard](https://huggingface.co/spaces/LAMDA-Tabular/TALENT-leaderboard)** is live. Explore benchmark results for tabular classification and regression.
 
 - [2026-12] Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5 and Mitra-v2, added optional fixed-configuration evaluation with `val_fraction=0`, kept the standard single-split workflow independent of CV, and improved compatibility with newer NumPy and scikit-learn versions.
@@ -176,7 +178,7 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 51. **[Xiaomi-TabLDM](https://github.com/xiaomi-research/xiaomi-tabldm)**: Xiaomi's tabular foundation model (Sep 2026) for classification and regression. Requires `pip install git+https://github.com/xiaomi-research/xiaomi-tabldm.git`; check the model card for the weights license.
 52. **[EXAONE-Tabular](https://github.com/LGAI-Research/EXAONE-Tabular)**: LG AI Research's tabular foundation model (2026) for classification and regression. Requires Python >= 3.11 and `pip install "exaonetabular @ git+https://github.com/LGAI-Research/EXAONE-Tabular.git"`; the weights are for research and education only. The released regressor can fail the publisher’s quantile-grid check on Windows with CPU or CUDA. Classification with the public weights was verified on CPU.
 53. **[LimiX-2](https://github.com/limix-ldm-ai/LimiX)**: The 400M-parameter successor of LimiX (StableAI, Sep 2026) for classification (2-10 classes) and regression. Requires Python >= 3.12 and `pip install git+https://github.com/limix-ldm-ai/LimiX.git`; the weights use the StableAI LimiX Non-Commercial License.
-
+54. **[Lattice](https://github.com/hachure-ai/Lattice)**: Pretrained in-context classification and regression on CPU or CUDA. Select `lattice` for the ~38M model and `lattice_tiny` for the ~10M model.
 
 🔧 If you want to check the **default hyperparameters and hyperparameter search spaces** of all methods, please visit:  
 👉 [https://6sy666.github.io/TALENT-Configs/](https://6sy666.github.io/TALENT-Configs/)
@@ -407,8 +409,11 @@ Use the method ID in `TALENT.run()`, `run_from_dataset()` or the deep-method CLI
 | `tabdpt_v1_3` | `pip install "tabdpt==1.3.*"` | Uses [Layer 6's 1.3 weights](https://huggingface.co/Layer6/TabDPT). The existing `tabdpt` ID supports other backend versions. |
 | `inpriora` | `pip install "scikit-learn>=1.6,<2" "inpriora @ git+https://github.com/ai-for-data/inpriora.git"` | Loads the [classifier or regressor](https://huggingface.co/ai-for-data/inpriora). For offline use, supply the task-specific local directory. |
 | `seldon`, `seldon_mini` | `pip install "neuralk-oss>=0.3.0"` | Local SDK inference with [Seldon](https://huggingface.co/Neuralk-AI/seldon) or [Seldon-mini](https://huggingface.co/Neuralk-AI/seldon-mini). Obtain access to the gated weights or supply a local model directory. |
+| `lattice`, `lattice_tiny` | `pip install "hachure-lattice>=1.0.1"` (Python 3.10+, PyTorch 2.9+) | Downloads the task-specific `cls.ckpt` or `reg.ckpt` at revision `v1.0.1` for [Lattice](https://huggingface.co/hachure-ai/Lattice/tree/v1.0.1) or [Lattice-tiny](https://huggingface.co/hachure-ai/Lattice-tiny/tree/v1.0.1). The weights are licensed CC BY-NC 4.0. |
 
-All five entries accept `config["general"]["model_path"]`. LimiX and TabDPT expect a checkpoint file. Seldon and Inpriora expect a directory. TabDPT also accepts its native `model_weight_path` spelling.
+These entries accept `config["general"]["model_path"]`. LimiX, TabDPT and both Lattice variants expect a checkpoint file. Seldon and Inpriora expect a directory. TabDPT also accepts its native `model_weight_path` spelling.
+
+Both Lattice variants use eight ensemble members by default. Set `general.n_estimators` to change the ensemble size. They use TALENT's shared missing-value handling and pass categorical column indices to the Lattice estimator.
 
 The LimiX 2.0 backend imports Triton even during CPU inference. On Windows, the local CPU checks used `triton-windows` for this dependency.
 
