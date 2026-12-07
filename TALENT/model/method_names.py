@@ -27,6 +27,8 @@ METHOD_DISPLAY_NAMES: dict[str, str] = {
     "kumo_tabular": "Kumo Tabular",
     "seldon": "Seldon",
     "seldon_mini": "Seldon Mini",
+    "lattice": "Lattice",
+    "lattice_tiny": "Lattice-tiny",
     "tabldm": "Xiaomi-TabLDM",
     "hyperfast": "HyperFast",
     "tabptm": "TabPTM",

@@ -61,7 +61,8 @@ TALENT offers the following deep learning models, specifically designed to enhan
 49. `Xiaomi-TabLDM <https://github.com/xiaomi-research/xiaomi-tabldm>`__: Xiaomi's tabular foundation model (Sep 2026). Requires ``pip install git+https://github.com/xiaomi-research/xiaomi-tabldm.git``.
 50. `EXAONE-Tabular <https://github.com/LGAI-Research/EXAONE-Tabular>`__: LG AI Research's tabular foundation model (2026), weights for research and education only. Requires Python >= 3.11 and ``pip install "exaonetabular @ git+https://github.com/LGAI-Research/EXAONE-Tabular.git"``.
 51. `LimiX-2 <https://github.com/limix-ldm-ai/LimiX>`__: The 400M-parameter successor of LimiX (StableAI, Sep 2026) for classification (2-10 classes) and regression; weights under the StableAI LimiX Non-Commercial License. Requires Python >= 3.12 and ``pip install git+https://github.com/limix-ldm-ai/LimiX.git``.
-52. `TabAbax <https://arxiv.org/abs/2611.00562>`__: A pretrained tabular foundation model for local classification and regression. Use ``tababax`` with the optional TabAbax backend and task-specific checkpoints.
+52. `Lattice <https://github.com/hachure-ai/Lattice>`__: Pretrained in-context classification and regression on CPU or CUDA. Use ``lattice`` for the ~38M model and ``lattice_tiny`` for the ~10M model. Both default to eight ensemble members.
+53. `TabAbax <https://arxiv.org/abs/2611.00562>`__: A pretrained tabular foundation model for local classification and regression. Use ``tababax`` with the optional TabAbax backend and task-specific checkpoints.
 
 Release-specific method IDs include ``limix_v2_1016`` and ``tabdpt_v1_3``.
 For Inpriora, Seldon, Seldon-mini and TabAbax use ``inpriora``, ``seldon``,
