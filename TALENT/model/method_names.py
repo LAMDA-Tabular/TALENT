@@ -12,6 +12,7 @@ METHOD_DISPLAY_NAMES: dict[str, str] = {
     "tabicl_v2": "TabICLv2",
     "tabdpt": "TabDPT",
     "tabdpt_v1_3": "TabDPT 1.3",
+    "tababax": "TabAbax",
     "tabfm": "TabFM",
     "mitra": "Mitra v1",
     "mitra_v2": "Mitra-v2",
