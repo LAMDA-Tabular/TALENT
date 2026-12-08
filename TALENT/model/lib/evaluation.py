@@ -215,6 +215,7 @@ def evaluate(
     # ------ 2. Tune threshold on the validation set ---------------------------
     threshold: Optional[float] = None
     validation_predictions = validation_proba = None
+    validation_predict_time = 0.0
     select_threshold = decision_threshold is None and is_binclass and tune_threshold
 
     if decision_threshold is not None:
@@ -222,13 +223,17 @@ def evaluate(
         scores = test_predictions if test_proba is None else test_proba
         vres, metric_names = method.metric(scores, test_labels, y_info, threshold=threshold)
     if select_threshold or return_validation_predictions:
+        validation_predict_time = None
         # Adapters replace their query arrays and loader on each predict call.
         test_state = {name: getattr(method, name)
                       for name in ("N_test", "C_test", "y_test", "test_loader", "predict_time")
                       if hasattr(method, name)}
         try:
             val_data = _val_as_test(train_val_data)
-            val_result = method.predict(val_data, info, model_name=model_name)
+            val_result, validation_predict_time = elapsed_call(
+                "validation_predict_seconds", device, method.predict, val_data, info,
+                model_name=model_name,
+            )
             if len(val_result) == 4:
                 _, _, _, val_predictions = val_result
             else:
@@ -281,6 +286,7 @@ def evaluate(
     return {
         "validation_predictions": validation_predictions,
         "validation_predict_proba": validation_proba,
+        "validation_predict_time": validation_predict_time,
         "predict_time": predict_time,
         "loss": float(vl) if vl == vl else float("nan"),  # NaN-safe coercion
         "metrics": tuple(vres),

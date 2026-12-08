@@ -23,6 +23,11 @@ from TALENT.model.methods.limix import LimiXMethod
 from TALENT.model.lib.query_batches import query_batch_size
 
 _INSTALL = "pip install git+https://github.com/limix-ldm-ai/LimiX.git (Python >= 3.12)"
+_ENSEMBLE_FALLBACKS = (
+    'cuda_pipeline_fallback_audit',
+    'polynomial_interaction_runtime_retry_audit',
+    'svd_runtime_retry_audit',
+)
 
 
 def _predictor_module():
@@ -93,16 +98,33 @@ class LimiXV2Method(LimiXMethod):
             if k in general:
                 kwargs[k] = general[k]
         size = query_batch_size(general, general.get('test_batch_size'))
-        if size is not None:
+        modern_backend = module.__name__ == 'ldm_limix.inference.predictor'
+        if size is not None or (modern_backend and 'test_batch_size' in general):
             kwargs['test_batch_size'] = size
+        if 'test_batch_mode' in general:
+            if not modern_backend:
+                raise ValueError('test_batch_mode requires ldm-limix')
+            kwargs['test_batch_mode'] = general['test_batch_mode']
+        self.require_full_ensemble = general.get('require_full_ensemble', False)
+        if not isinstance(self.require_full_ensemble, bool):
+            raise ValueError('require_full_ensemble must be a boolean')
+        if self.require_full_ensemble and not modern_backend:
+            raise ValueError('require_full_ensemble requires ldm-limix')
         self.model = module.LimiXPredictor(**kwargs)
+        if self.require_full_ensemble and any(not hasattr(self.model, name) for name in _ENSEMBLE_FALLBACKS):
+            raise ValueError('require_full_ensemble needs an ldm-limix release with ensemble retry diagnostics')
 
     def _predict_raw(self, x_query):
         # Since v2.0 the task type is passed to predict() rather than the constructor.
-        return self.model.predict(
+        predictions = self.model.predict(
             self.x_support, self.y_support, x_query,
             task_type="Regression" if self.is_regression else "Classification",
         )
+        if self.require_full_ensemble:
+            for name in _ENSEMBLE_FALLBACKS:
+                if getattr(self.model, name):
+                    raise RuntimeError(f'LimiX changed its ensemble during inference ({name})')
+        return predictions
 
 
 class LimiXV21016Method(LimiXV2Method):
