@@ -336,7 +336,7 @@ for chronological selection. The timestamps follow the supplied order within
 each holdout. For every reduced holdout, `result.provenance["holdout_indices"]`
 records its original row positions in prediction order. Training rows are unchanged.
 
-**Measuring a run.** Every run reports three durations in seconds. `result.fit_time` and `result.predict_time` measure the final fit and test prediction calls, averaged across seeds. Individual times are in `result.per_seed`. `result.hpo_time` measures the Optuna search once across all seeds, including candidate training and validation. It is zero when tuning is disabled or an existing tuned configuration is loaded. Both CLIs report the shared search as `HPO_Time`. CUDA timings synchronise the configured device. Test timing includes preprocessing and metrics inside the adapter's prediction call and excludes the evaluator's separate threshold search. Use `result.fit_role` to interpret fit time. Frozen in-context adapters such as Mitra and LimiX report `context_setup` and `result.parameter_training_time == 0.0`. Their measured fit still includes support preparation and checkpoint loading performed inside the call. Ordinary estimators report `model_fit`, and pretrained backends that manage their own fit report `backend_fit`. For both, `parameter_training_time` is `None` because parameter updates are not timed separately. Older versions relied on adapter-specific timings, so historical times can differ.
+**Measuring a run.** `result.fit_time`, `result.predict_time` and `result.validation_predict_time` give seconds for the final fit, test prediction and separate validation prediction, averaged across seeds. Individual times are in `result.per_seed`. Validation prediction has a zero duration when skipped and `None` when its duration is unavailable. `result.hpo_time` measures the Optuna search once across all seeds, including candidate training and validation. It is zero when tuning is disabled or an existing tuned configuration is loaded. Both CLIs report the shared search as `HPO_Time`. CUDA timings synchronise the configured device. Prediction timings include preprocessing and metrics inside the corresponding adapter call. Use `result.fit_role` to interpret fit time. Frozen in-context adapters such as Mitra and LimiX report `context_setup` and `result.parameter_training_time == 0.0`. Their measured fit includes support preparation and checkpoint loading. Other estimators report `model_fit` or `backend_fit` and leave `parameter_training_time` unspecified. Historical versions used adapter-specific timings.
 
 Pass `measure=True` for initialization, shared tuning time (including cache lookup), memory and provenance. Where instrumented, `load_seconds` measures backend initialization with checkpoint loading and overlaps fit time.
 
@@ -416,6 +416,7 @@ Both Lattice variants use eight ensemble members by default. Set `general.n_esti
 TabAbax uses eight ensemble members by default, configurable via `general.n_estimators`. Its backend manages query batching and context subsampling. Set `general.context_subsample=False` to disable the backend's automatic context subsampling. Fitting prepares the context with frozen weights.
 
 The LimiX 2.0 backend imports Triton even during CPU inference. On Windows, the local CPU checks used `triton-windows` for this dependency.
+With `ldm-limix` 2.0, setting `general.test_batch_size` explicitly to `None` lets the default full-query mode halve the query batch after a CUDA memory failure. The labelled context stays fixed. Use `general.test_batch_mode="fixed"` with a positive batch size to start with a cap. Set `general.require_full_ensemble=True` to raise an error if a resource fallback changes the feature pipeline or omits an ensemble member.
 
 ```python
 spec = TALENT.get_method_spec("tabdpt_v1_3")
@@ -507,6 +508,12 @@ scoring. Set `config={"general": {"predict_chunk_size": 256}}` to request
 batches of at most 256 rows in TabPFN v1, v2, Real-TabPFN, v2.5, v3 and
 v3.5, TabFM, Mitra v1 and v2, Seldon and Seldon-mini. LimiX-2 and its 1016
 release forward this setting to the publisher's `test_batch_size`.
+With `ldm-limix`, set `general.test_batch_mode="full_first"` and
+`general.test_batch_size=None` to try the full query first and halve the
+query batch after a CUDA resource error. The training context stays fixed.
+Use `test_batch_mode="fixed"` with a positive `test_batch_size` to start
+with that batch size. Set `general.require_full_ensemble=True` to reject
+predictions when a resource fallback changes or drops an ensemble member.
 
 TabPFN v1 and TabFM start with the entire query by default, bundled TabPFN v2
 and Real-TabPFN start with up to 8,192 rows, and Mitra starts with up to

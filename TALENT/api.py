@@ -87,6 +87,8 @@ class RunResult:
     ``fit_time`` and ``predict_time`` are elapsed seconds for the adapter's
     full fit and test prediction calls, averaged across seeds. Tuning and
     the evaluator's separate validation prediction are excluded.
+    ``validation_predict_time`` measures that separate validation prediction.
+    It is zero when skipped and ``None`` when its time is unavailable.
     ``fit_role`` describes that call. For a frozen in-context adapter,
     ``parameter_training_time`` is zero even when support preparation takes
     time. Other fits do not isolate parameter optimization from preprocessing.
@@ -142,6 +144,7 @@ class RunResult:
     validation_predict_proba: Optional[np.ndarray] = None
 
     fit_role: Optional[str] = None
+    validation_predict_time: Optional[float] = None
 
     @property
     def parameter_training_time(self) -> Optional[float]:
@@ -163,6 +166,7 @@ class RunResult:
             "parameter_training_time": self.parameter_training_time,
             "hpo_time": self.hpo_time,
             "predict_time": float(self.predict_time),
+            "validation_predict_time": self.validation_predict_time,
             "threshold": float(self.threshold) if self.threshold is not None else None,
             "save_path": self.save_path,
         }
@@ -705,6 +709,7 @@ def run(
             if meter is not None:
                 meter.data["train_rows"] = len(train_val_data[2]["train"])
                 meter.data["validation_rows"] = len(train_val_data[2].get("val", ()))
+                meter.data["validation_predict_seconds"] = eval_result["validation_predict_time"]
                 meter.finish(method, spec, len(test_data[2]["test"]), hash_checkpoint)
                 measurements["seeds"].append(meter.data)
         vl = eval_result["loss"]
@@ -728,6 +733,7 @@ def run(
             "metric_names": tuple(metric_names),
             "fit_time": float(fit_time),
             "predict_time": predict_time,
+            "validation_predict_time": eval_result["validation_predict_time"],
             "query_rows": len(test_data[2]["test"]),
             "predictions": preds,
             "predict_proba": eval_result["predict_proba"],
@@ -755,6 +761,7 @@ def run(
         m_mean = per_seed[0]["metrics"]
         m_std = tuple(0.0 for _ in last_metric_names)
 
+    validation_times = [item["validation_predict_time"] for item in per_seed]
     result = RunResult(
         predictions=last_predictions,
         validation_predictions=per_seed[-1].get("validation_predictions"),
@@ -767,6 +774,8 @@ def run(
         metric_names=last_metric_names,
         fit_time=float(np.mean(fit_times)) if fit_times else 0.0,
         predict_time=float(np.mean(predict_times)) if predict_times else 0.0,
+        validation_predict_time=(float(np.mean(validation_times))
+                                 if all(t is not None for t in validation_times) else None),
         hpo_time=args.hpo_time if args.tune else 0.0,
         loss_mean=loss_mean,
         loss_std=loss_std,
