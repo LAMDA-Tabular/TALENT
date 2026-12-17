@@ -444,6 +444,10 @@ By default the hyperparameter search optimizes TALENT's historical objective
 (validation **Accuracy** for classification, **MAE / RMSE** for regression).
 With `tune=False`, TALENT fits once per model seed using the method configuration under `TALENT/configs/default/`, or the configuration supplied by the caller. Optuna samples the separate distributions under `TALENT/configs/opt_space/`; the default configuration does not enter the study automatically.
 
+The packaged logistic regression search samples L2 regularization on a log scale and reserves the second trial for an unpenalized fit. All candidates use the same 5,000-iteration limit. Random forests vary tree depth and feature sampling as well as leaf and split sizes. For k-nearest neighbors, the search excludes counts larger than the smallest training partition. With numerical encoding disabled, TALENT only samples the bin count if the search space explicitly requests it.
+
+Changing a search space can change the trial sequence even with the same seed. Use a fresh output directory for a new search and keep the original version for any study you intend to resume.
+
 Pass `tune_metric` to optimize any metric that `Method.metric` reports instead;
 the optimization direction is inferred automatically.
 

@@ -16,6 +16,12 @@ class LogRegMethod(classical_methods):
         if model_config is None:
             model_config = self.args.config['model']
         from sklearn.linear_model import LogisticRegression
+        # Keep the stored configuration JSON-safe. Infinite C also supports
+        # scikit-learn versions that deprecate the penalty argument.
+        if model_config.get("penalty", "l2") is None:
+            model_config = dict(model_config)
+            model_config.pop("penalty")
+            model_config["C"] = float("inf")
         self.model = LogisticRegression(**model_config,random_state=self.args.seed)
     
     def fit(self, data, info, train=True, config=None):

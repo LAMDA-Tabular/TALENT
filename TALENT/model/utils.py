@@ -270,6 +270,14 @@ def sample_parameters(trial, space, base_config):
                     else default_value
                 )
 
+            elif distribution == '$logreg_C':
+                # Reserve one trial for the unpenalized model. C has no
+                # effect there. A one-trial search still tests an L2 model.
+                if trial.number == 1:
+                    result["penalty"] = None
+                else:
+                    result[label] = suggest("loguniform", label, *args)
+
             elif distribution == '$mlp_d_layers':
                 min_n_layers, max_n_layers, d_min, d_max = args
                 n_layers = trial.suggest_int('n_layers', min_n_layers, max_n_layers)
@@ -653,7 +661,7 @@ def validate_hpo_budget(args):
 
 
 def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candidate=None,
-                          persist=False, recovery=None):
+                          persist=False, recovery=None, min_train_rows=None):
     """
     Tune hyper-parameters.
 
@@ -661,6 +669,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     :opt_space: dict, search space
     :train_val_data: tuple, training and validation data
     :info: dict, information about the dataset
+    :min_train_rows: smallest inner training context for cross-validated tuning
     :return: argparse.Namespace, arguments
     """
     import optuna
@@ -688,11 +697,25 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
 
     search_space = deepcopy(opt_space[args.model_type])
     encoding_section = "training" if "training" in search_space else "fit"
-    search_space.setdefault(encoding_section, {}).setdefault("n_bins", ["int", 2, 256])
+    encoding = search_space.setdefault(encoding_section, {})
+    if getattr(args, "num_policy", "none") != "none":
+        encoding.setdefault("n_bins", ["int", 2, 256])
+
+    if args.model_type == "knn" and train_val_data is not None:
+        # A candidate must fit the outer training partition and every inner fold.
+        n_rows = len(train_val_data[2]["train"])
+        if min_train_rows is not None:
+            n_rows = min(n_rows, min_train_rows)
+        neighbors = search_space["model"].get("n_neighbors")
+        if neighbors and neighbors[0] == "int":
+            neighbors[2] = min(neighbors[2], n_rows)
+            if neighbors[1] > neighbors[2]:
+                raise ValueError("No n_neighbors value fits the smallest training partition")
 
     def sample_config(trial):
         config = {}
         merge_sampled_parameters(config, sample_parameters(trial, search_space, config))
+        config[encoding_section].setdefault("n_bins", getattr(args, "n_bins", 2))
         requested = getattr(args, 'device', None)
         if requested is None and getattr(args, 'gpu', None) in ('cpu', ''):
             requested = 'cpu'
@@ -709,7 +732,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
             config['fit']["logging_level"] = "Silent"
 
         elif args.model_type == 'RandomForest':
-            config['model']['max_depth'] = 12
+            config['model'].setdefault('max_depth', 12)
 
         if args.model_type in ['resnet']:
             config['model']['activation'] = 'relu'

@@ -316,6 +316,10 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
                                 data=(ids, N, C, labels, info), metric=metric_name)
             kwargs["_benchmark_search"] = {"score_candidate": score, "persist": persistent,
                                            "recovery": recovery}
+            if hpo_cv is not None and method == "knn":
+                kwargs["_benchmark_search"]["min_train_rows"] = min(
+                    len(fold.context) for fold in search_folds[split.split_id]
+                )
         result = split.run(method, ids, N, C, labels, info, save_path=str(directory),
                            allow_extra_rows=True, **kwargs)
         previous = recovery.get("trial_seconds", 0.0)
