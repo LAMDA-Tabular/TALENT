@@ -271,6 +271,13 @@ print("Mean metrics:", dict(zip(result.metric_names, result.metrics_mean)))
 print("Std metrics:",  dict(zip(result.metric_names, result.metrics_std)))
 ```
 
+For regression and probabilistic binary classification, the test metrics also include
+`ObservedMean`, `PredictedMean` and `CalibrationBias` (observed minus predicted).
+Positive values indicate underprediction. Binary tasks use the probability of the
+second class in sorted training-label order, independent of the decision threshold.
+Regression uses the original target units. To evaluate postprocessed predictions,
+call `TALENT.benchmark.mean_prediction_metrics(y_true, prediction)` on the final values.
+
 #### Reproducible benchmarks
 
 Use stable string row IDs to save the exact training, validation, test and context rows. This example compares logistic regression with the dummy baseline on the same 32 training rows and the same held-out data.

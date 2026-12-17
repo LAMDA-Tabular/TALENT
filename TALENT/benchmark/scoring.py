@@ -6,6 +6,33 @@ from typing import Callable, Literal
 import numpy as np
 
 
+def mean_prediction_metrics(y_true, prediction):
+    """Return observed and predicted means, and their signed difference.
+
+    Pass one predicted value per observation, in target units. For binary
+    tasks use positive-class probabilities and targets encoded as 0 or 1.
+    A positive bias means underprediction. This is a signed summary, not
+    an objective to maximize or a measure of individual prediction error.
+    """
+    def vector(values):
+        array = np.asarray(values, dtype=np.float64)
+        if array.ndim == 2 and array.shape[1] == 1:
+            array = array[:, 0]
+        if array.ndim != 1 or not array.size:
+            raise ValueError("Expected a non-empty vector of observations")
+        return array
+
+    targets, estimates = vector(y_true), vector(prediction)
+    if targets.shape != estimates.shape:
+        raise ValueError("Expected one prediction per observation")
+    observed, predicted = float(targets.mean()), float(estimates.mean())
+    return {
+        "ObservedMean": observed,
+        "PredictedMean": predicted,
+        "CalibrationBias": observed - predicted,
+    }
+
+
 @dataclass(frozen=True)
 class Scorer:
     """A named scalar metric of (y_true, response), with an explicit direction.
