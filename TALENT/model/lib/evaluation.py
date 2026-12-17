@@ -33,6 +33,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 from TALENT.benchmark.measurement import elapsed_call
+from TALENT.benchmark.scoring import mean_prediction_metrics
 
 
 # ----------------------------------------------------------------------------
@@ -177,8 +178,9 @@ def evaluate(
         ``predict_proba``, ``predict_labels``, ``threshold``.
 
         - ``loss`` -- raw loss as returned by ``method.predict()``
-        - ``metrics`` / ``metric_names`` -- tuned-threshold metrics if
-          binclass + tune_threshold, otherwise the original metrics
+        - ``metrics`` / ``metric_names`` -- model metrics, recomputed after
+          threshold tuning when requested. Regression and probabilistic binary
+          tasks also report the observed mean, predicted mean and signed bias.
         - ``predictions`` -- raw method output (whatever ``predict()`` returned)
         - ``predict_proba`` -- ``(N, K)`` ndarray of probabilities, or
           ``None`` for regression / class-label methods
@@ -275,6 +277,23 @@ def evaluate(
             predict_labels = (test_proba[:, 1] >= threshold).astype(int)
         else:
             predict_labels = test_proba.argmax(axis=1)
+
+    # Keep the existing metric order. Use the original test targets, not
+    # the adapter's standardized regression targets or validation labels.
+    binary_proba = is_binclass and test_proba is not None and test_proba.shape[1] == 2
+    if test_data is not None and (is_regression or binary_proba):
+        targets = _to_numpy(test_data[2]["test"])
+        if is_regression:
+            estimates = _to_numpy(test_predictions)
+        else:
+            from sklearn.preprocessing import LabelEncoder
+
+            encoder = LabelEncoder().fit(_to_numpy(train_val_data[2]["train"]).reshape(-1))
+            targets = encoder.transform(targets.reshape(-1))
+            estimates = test_proba[:, 1]
+        means = mean_prediction_metrics(targets, estimates)
+        vres = (*vres, *means.values())
+        metric_names = (*metric_names, *means)
 
     if scoring is not None:
         if scoring.name in metric_names:

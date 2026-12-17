@@ -9,9 +9,11 @@ if TYPE_CHECKING:
         iter_shuffled_fold_indices, make_folds,
     )
     from .report import compare_runs, result_record
+    from .scoring import mean_prediction_metrics
     from .splits import BenchmarkSplit, make_split, shuffled_holdout_indices, subsample_fold_training_indices
 
 _EXPORTS = {
+    "mean_prediction_metrics": ".scoring",
     "BenchmarkSplit": ".splits",
     "make_split": ".splits",
     "shuffled_holdout_indices": ".splits",
