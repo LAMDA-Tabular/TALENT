@@ -10,7 +10,7 @@ from time import perf_counter
 
 import numpy as np
 
-from .scoring import Scorer
+from .scoring import Scorer, _task_classes
 from .splits import BenchmarkSplit, _ids, _row_metadata, _split_development, _unit_codes, _unit_index
 
 
@@ -212,12 +212,16 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
         labels = labels[:, 0]
     if labels.shape != (len(ids),):
         raise ValueError("provide one target per row ID")
-    classification = info["task_type"] != "regression"
+    classes = _task_classes(info.get("task_type"), labels)
+    classification = classes is not None
     if threshold_cv is not None:
+        from TALENT.model.lib.threshold import resolve_threshold_metric
+
         _fold_count(threshold_cv, "threshold_cv")
         if (info["task_type"] != "binclass" or spec.output_type == OutputType.CLASS_LABELS
                 or not options.get("tune_threshold", True) or options.get("decision_threshold") is not None):
             raise ValueError("threshold_cv requires binary probability predictions and threshold tuning")
+        resolve_threshold_metric(options.get("threshold_metric", "f1"))
 
     positions = {key: i for i, key in enumerate(ids)}
     groups = None if groups is None else _unit_index(groups).to_numpy()
@@ -271,9 +275,6 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
         raise ValueError("Set resume_key to a version for your custom scoring functions when resuming CV")
     objective = validate_tune_metric(metric, is_regression=not classification) if tune else None
 
-    classes = np.unique(labels) if classification else None
-    if info["task_type"] == "binclass" and len(classes) != 2:
-        raise ValueError("binclass requires exactly two classes")
     for split in chain(folds, chain.from_iterable(nested), chain.from_iterable(search_folds.values())):
         if classification:
             known = np.unique(labels[[positions[key] for key in split.train]])
@@ -316,6 +317,10 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
                                 data=(ids, N, C, labels, info), metric=metric_name)
             kwargs["_benchmark_search"] = {"score_candidate": score, "persist": persistent,
                                            "recovery": recovery}
+            if hpo_cv is not None and method == "knn":
+                kwargs["_benchmark_search"]["min_train_rows"] = min(
+                    len(fold.context) for fold in search_folds[split.split_id]
+                )
         result = split.run(method, ids, N, C, labels, info, save_path=str(directory),
                            allow_extra_rows=True, **kwargs)
         previous = recovery.get("trial_seconds", 0.0)

@@ -23,7 +23,8 @@ class Trompt(nn.Module): #Trompt
         self.n_cycles = n_cycles
 
     def forward_for_training(self, x_num : None | Tensor = None,  x_cat : None | Tensor = None):
-        O = self.init_rec.unsqueeze(0).repeat(x_num.shape[0], 1, 1)
+        batch_size = x_num.shape[0] if x_num is not None else x_cat.shape[0]
+        O = self.init_rec.unsqueeze(0).repeat(batch_size, 1, 1)
         outputs = []
         for i in range(self.n_cycles):
             O = self.tcell[i](x_num, x_cat, O)
