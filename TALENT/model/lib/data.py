@@ -128,14 +128,10 @@ def data_nan_process(N_data, C_data, num_nan_policy, cat_nan_policy, num_new_val
     if N_data is None:
         N = None
     else:
-        N = deepcopy(N_data)
-        if 'train' in N_data.keys():
-            if N['train'].ndim == 1:
-                N = {k: v.reshape(-1, 1) for k, v in N.items()}
-        else:
-            if N['test'].ndim == 1:
-                N = {k: v.reshape(-1, 1) for k, v in N.items()}
-        N = {k: v.astype(float) for k,v in N.items()}
+        N = {
+            k: (v.reshape(-1, 1) if v.ndim == 1 else v).astype(float)
+            for k, v in N_data.items()
+        }
         
         num_nan_masks = {k: np.isnan(v) for k, v in N.items()}
         if num_new_value is None:
@@ -156,17 +152,14 @@ def data_nan_process(N_data, C_data, num_nan_policy, cat_nan_policy, num_new_val
     if C_data is None:
         C = None
     else:
-        C = deepcopy(C_data)
-        if 'train' in C_data.keys():
-            if C['train'].ndim == 1:
-                C = {k: v.reshape(-1, 1) for k, v in C.items()}
-        else:
-            if C['test'].ndim == 1:
-                C = {k: v.reshape(-1, 1) for k, v in C.items()}
-        C = {k: v.astype(str) for k,v in C.items()}
+        C = {
+            k: (v.reshape(-1, 1) if v.ndim == 1 else v).astype(str)
+            for k, v in C_data.items()
+        }
         
-        # assume the cat nan condition
-        cat_nan_masks = {k: np.isnan(v) if np.issubdtype(v.dtype, np.number) else np.isin(v, ['nan', 'NaN', '', 'None', None]) for k, v in C.items()}
+        cat_nan_masks = {
+            k: np.isin(v, ['nan', 'NaN', '', 'None']) for k, v in C.items()
+        }
         if cat_nan_policy == 'new':
             if cat_new_value is None:
                 cat_new_value = '___null___'
@@ -278,8 +271,10 @@ def num_enc_process(N_data,num_policy,n_bins=2,y_train=None,is_regression=False,
                 bins = compute_bins(N_data['train'],n_bins = n_bins,tree_kwargs = tree_kwargs,y=torch.from_numpy(y_train),regression=is_regression)
                 encoder = JohnsonEncoding(bins)
             for item in N_data:
-                N_data[item] = encoder(N_data[item]).cpu().numpy()            
-        
+                N_data[item] = encoder(N_data[item]).cpu().numpy()
+        else:
+            raise_unknown('numerical encoding policy', num_policy)
+
         return N_data,encoder
     else:
         return N_data,None
@@ -309,19 +304,20 @@ def data_enc_process(N_data, C_data, cat_policy, y_train = None, ord_encoder = N
             ).fit(C_data['train'])
         C_data = {k: ord_encoder.transform(v) for k, v in C_data.items()}
 
-        # for valset and testset, the unknown value is replaced by the mode value of the column
-        if mode_values is not None:
-            assert('test' in C_data.keys())
-            for column_idx in range(C_data['test'].shape[1]):
-                C_data['test'][:, column_idx][C_data['test'][:, column_idx] == unknown_value] = mode_values[column_idx]
-        elif 'train' in C_data:
+        # Always use the training modes, including when splits arrive together.
+        if mode_values is None and 'train' in C_data:
             mode_values = []
             for column in C_data['train'].T:
                 known_values = column[column != unknown_value].astype(np.int64)
                 mode_values.append(int(np.argmax(np.bincount(known_values))))
-            if 'val' in C_data:
-                for column_idx in range(C_data['val'].shape[1]):
-                    C_data['val'][:, column_idx][C_data['val'][:, column_idx] == unknown_value] = mode_values[column_idx]
+        for split, values in C_data.items():
+            if split == 'train':
+                continue
+            unknown = values == unknown_value
+            if unknown.any():
+                if mode_values is None:
+                    raise ValueError("Unseen categories require the fitted training modes")
+                np.copyto(values, mode_values, where=unknown)
 
         if cat_policy == 'indices':
             result = (N_data, C_data)

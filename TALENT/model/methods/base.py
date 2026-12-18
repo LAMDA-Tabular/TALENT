@@ -28,6 +28,22 @@ from TALENT.model.lib.data import (
 )
 
 
+class _BatchNormSampler(torch.utils.data.BatchSampler):
+    """Keep every observation when the last training batch would have one row."""
+
+    def __iter__(self):
+        batches = super().__iter__()
+        for i, batch in enumerate(batches, 1):
+            if i == len(self):
+                batch.extend(next(batches, []))
+            yield batch
+
+    def __len__(self):
+        n = len(self.sampler)
+        merge = self.batch_size > 1 and n > self.batch_size and n % self.batch_size == 1
+        return super().__len__() - int(merge)
+
+
 class Method(object, metaclass=abc.ABCMeta):
     def __init__(self, args, is_regression):
         """
@@ -253,6 +269,11 @@ class Method(object, metaclass=abc.ABCMeta):
             self.reset_stats_withconfig(config)
         self.data_format(is_train = True)
         self.construct_model()
+        loader = self.train_loader
+        if loader.batch_size and any(isinstance(m, torch.nn.BatchNorm1d) for m in self.model.modules()):
+            sampler = _BatchNormSampler(loader.sampler, loader.batch_size, drop_last=False)
+            if len(sampler) < len(loader):
+                self.train_loader = torch.utils.data.DataLoader(loader.dataset, batch_sampler=sampler)
         self.optimizer = torch.optim.AdamW(
             self.model.parameters(), 
             lr=self.args.config['training']['lr'], 

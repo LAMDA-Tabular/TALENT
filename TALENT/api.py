@@ -40,13 +40,10 @@ either dispatch layer. The adapter also needs its method configuration.
 from __future__ import annotations
 
 import os
-import os.path as osp
 import json
-import time
 import tempfile
 from copy import copy, deepcopy
 from numbers import Integral, Real
-import warnings
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
@@ -54,7 +51,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 import importlib.resources as pkg_resources
 import numpy as np
 
-from TALENT.benchmark.scoring import Scorer
+from TALENT.benchmark.scoring import Scorer, _task_classes
 from TALENT.model.method_registry import (
     METHOD_REGISTRY,
     MethodSpec,
@@ -152,25 +149,30 @@ class RunResult:
         return 0.0 if self.fit_role == "context_setup" else None
 
     def to_dict(self) -> Dict[str, Any]:
-        """Return a JSON-safe summary (predictions excluded)."""
-        d = {
+        """Return a JSON-safe summary, using null for unavailable or undefined values."""
+        def number(value):
+            return float(value) if value is not None and np.isfinite(value) else None
+
+        def metrics(values):
+            return {name: number(value) for name, value in zip(self.metric_names, values)}
+
+        return {
             "method_type": self.method_type,
-            "loss": float(self.loss),
-            "loss_mean": float(self.loss_mean),
-            "loss_std": float(self.loss_std),
-            "metrics": dict(zip(self.metric_names, [float(x) for x in self.metrics])),
-            "metrics_mean": dict(zip(self.metric_names, [float(x) for x in self.metrics_mean])) if self.metrics_mean else {},
-            "metrics_std": dict(zip(self.metric_names, [float(x) for x in self.metrics_std])) if self.metrics_std else {},
-            "fit_time": float(self.fit_time),
+            "loss": number(self.loss),
+            "loss_mean": number(self.loss_mean),
+            "loss_std": number(self.loss_std),
+            "metrics": metrics(self.metrics),
+            "metrics_mean": metrics(self.metrics_mean),
+            "metrics_std": metrics(self.metrics_std),
+            "fit_time": number(self.fit_time),
             "fit_role": self.fit_role,
-            "parameter_training_time": self.parameter_training_time,
-            "hpo_time": self.hpo_time,
-            "predict_time": float(self.predict_time),
-            "validation_predict_time": self.validation_predict_time,
-            "threshold": float(self.threshold) if self.threshold is not None else None,
-            "save_path": self.save_path,
+            "parameter_training_time": number(self.parameter_training_time),
+            "hpo_time": number(self.hpo_time),
+            "predict_time": number(self.predict_time),
+            "validation_predict_time": number(self.validation_predict_time),
+            "threshold": number(self.threshold),
+            "save_path": os.fsdecode(self.save_path) if self.save_path is not None else None,
         }
-        return d
 
 
 # ----------------------------------------------------------------------------
@@ -571,7 +573,8 @@ def run(
     from TALENT.model.lib.tuning_metric import (
         validate_tune_metric, assert_tune_metric_supported,
     )
-    is_regression = info.get('task_type') == 'regression'
+    task = info.get("task_type")
+    is_regression = _task_classes(task, train_val_data[2]["train"]) is None
     train_only = "val" not in train_val_data[2]
     if train_only:
         if any(set(part) != {"train"} for part in train_val_data if part is not None):
@@ -604,8 +607,10 @@ def run(
     for scorer in (scoring, args.tune_metric):
         if isinstance(scorer, Scorer) and scorer.response == "proba" and spec.output_type == OutputType.CLASS_LABELS:
             raise ValueError(f"{model_type} cannot supply probabilities for {scorer.name!r}")
-    if isinstance(threshold_metric, Scorer) and threshold_metric.response != "labels":
-        raise ValueError("A threshold scorer requires response='labels'")
+    if isinstance(threshold_metric, Scorer) or (task == "binclass" and tune_threshold and decision_threshold is None):
+        from TALENT.model.lib.threshold import resolve_threshold_metric
+
+        resolve_threshold_metric(threshold_metric)
 
     if args.tune and not spec.supports_hpo:
         raise ValueError(

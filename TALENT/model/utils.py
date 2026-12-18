@@ -698,14 +698,24 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     search_space = deepcopy(opt_space[args.model_type])
     encoding_section = "training" if "training" in search_space else "fit"
     encoding = search_space.setdefault(encoding_section, {})
-    if getattr(args, "num_policy", "none") != "none":
-        encoding.setdefault("n_bins", ["int", 2, 256])
+    # Candidates must fit the outer training partition and every inner fold.
+    n_rows = min_train_rows
+    if train_val_data is not None:
+        outer_rows = len(train_val_data[2]["train"])
+        n_rows = outer_rows if n_rows is None else min(outer_rows, n_rows)
 
-    if args.model_type == "knn" and train_val_data is not None:
-        # A candidate must fit the outer training partition and every inner fold.
-        n_rows = len(train_val_data[2]["train"])
-        if min_train_rows is not None:
-            n_rows = min(n_rows, min_train_rows)
+    if getattr(args, "num_policy", "none") != "none" and (
+        train_val_data is None or train_val_data[0] is not None
+    ):
+        bins = encoding.setdefault("n_bins", ["int", 2, 256])
+        if n_rows is not None and bins[0] == "int":
+            # compute_bins requires 1 < n_bins < len(X).
+            bins[1] = max(bins[1], 2)
+            bins[2] = min(bins[2], n_rows - 1)
+            if bins[1] > bins[2]:
+                raise ValueError("No n_bins value fits the smallest training partition")
+
+    if args.model_type == "knn" and n_rows is not None:
         neighbors = search_space["model"].get("n_neighbors")
         if neighbors and neighbors[0] == "int":
             neighbors[2] = min(neighbors[2], n_rows)

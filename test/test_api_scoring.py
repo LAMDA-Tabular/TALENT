@@ -1,0 +1,83 @@
+"""Regression tests for the public task, decision and export contracts."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+import TALENT
+from TALENT.model.lib.threshold import tune_threshold
+
+
+class ThresholdTests(unittest.TestCase):
+    def test_invalid_predictions_and_labels_are_not_silently_scored(self):
+        for labels, probabilities in (
+            ([0, 1], [np.nan, 0.8]),
+            ([0, 1], [[0.8, 0.2], [-0.1, 1.1]]),
+            ([0.9, 1.1], [0.2, 0.8]),
+            ([0, 1], [0.2]),
+            ([], []),
+        ):
+            with self.subTest(labels=labels, probabilities=probabilities):
+                with self.assertRaises(ValueError):
+                    tune_threshold(labels, probabilities)
+        with self.assertRaisesRegex(ValueError, "n_thresholds"):
+            tune_threshold([0, 1], [0.2, 0.8], n_thresholds=0)
+
+    def test_threshold_uses_the_direction_of_the_scorer(self):
+        cost = TALENT.Scorer("errors", lambda y, pred: np.sum(y != pred), "labels", False)
+        p = np.array([0.1, 0.2, 0.3, 0.4])
+        y = np.array([0, 0, 1, 1])
+        threshold, errors = tune_threshold(y[:, None], np.column_stack([1 - p, p]), cost)
+        self.assertEqual(errors, 0)
+        self.assertEqual(threshold, tune_threshold(y, p, "accuracy")[0])
+        np.testing.assert_array_equal(p >= threshold, y)
+
+
+class PublicRunTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name)
+        self.x = np.arange(60.0).reshape(-1, 1)
+        self.y = (self.x[:, 0] % 2).astype(int)
+        self.info = {"task_type": "binclass", "n_num_features": 1, "n_cat_features": 0}
+        self.train = ({"train": self.x[:36], "val": self.x[36:48]}, None,
+                      {"train": self.y[:36], "val": self.y[36:48]})
+        self.test = ({"test": self.x[48:]}, None, {"test": self.y[48:]})
+
+    def test_typo_does_not_replace_threshold_selection_with_argmax(self):
+        with self.assertRaisesRegex(ValueError, "f11"):
+            TALENT.run("LogReg", self.train, self.test, self.info,
+                       threshold_metric="f11", save_path=self.path, device="cpu")
+        with self.assertRaisesRegex(ValueError, "f11"):
+            TALENT.cross_validate("LogReg", list(map(str, range(len(self.x)))), self.x, None,
+                                  self.y, self.info, cv=2, threshold_cv=2, threshold_metric="f11",
+                                  save_path=self.path, device="cpu")
+        self.assertFalse(list(self.path.iterdir()))
+
+    def test_invalid_task_metadata_is_rejected_before_fitting(self):
+        for task, count, reason in (("multiclass", 2, "three classes"),
+                                    ("binclass", 3, "two classes"),
+                                    ("classification", 2, "task_type")):
+            with self.subTest(task=task, count=count), self.assertRaisesRegex(ValueError, reason):
+                self.y[:] = self.x[:, 0] % count
+                TALENT.run("LogReg", self.train, self.test, dict(self.info, task_type=task),
+                           save_path=self.path, device="cpu")
+        self.assertFalse(list(self.path.iterdir()))
+
+    def test_summary_handles_path_and_undefined_loss_without_changing_results(self):
+        result = TALENT.run("LogReg", self.train, self.test, self.info, device="cpu",
+                            save_path=self.path, measure=True, seed_num=2)
+        summary = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+        self.assertEqual(summary["save_path"], str(self.path))
+        self.assertIsNone(summary["loss"])
+        self.assertTrue(np.isnan(result.loss))
+        self.assertNotIn("predictions", summary)
+        self.assertAlmostEqual(summary["metrics"]["CalibrationBias"],
+                               self.y[48:].mean() - result.predict_proba[:, 1].mean())
+        for key in ("fit", "predict", "validation_predict"):
+            self.assertEqual(summary[key + "_time"],
+                             np.mean([s[key + "_seconds"] for s in result.measurements["seeds"]]))

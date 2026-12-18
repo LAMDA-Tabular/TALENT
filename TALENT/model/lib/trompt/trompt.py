@@ -128,11 +128,12 @@ class TromptEmbedding(nn.Module): # Figure 3 part 2
         self.laynorm2 = nn.LayerNorm(self.d)
 
     def forward(self, x_num, x_cat):
-        xnc = x_num
-
-        if not(x_cat is None):
-            return torch.cat((self.laynorm1(self.relu(self.m_num(xnc))), self.laynorm2(self.m_cat(x_cat))), dim=1)
-        return self.laynorm1(self.relu(self.m_num(xnc)))
+        if x_num is None:
+            return self.laynorm2(self.m_cat(x_cat))
+        numeric = self.laynorm1(self.relu(self.m_num(x_num)))
+        if x_cat is None:
+            return numeric
+        return torch.cat((numeric, self.laynorm2(self.m_cat(x_cat))), dim=1)
 
 class Expander(nn.Module): #Figure 3 part 3
     def __init__(self, P):

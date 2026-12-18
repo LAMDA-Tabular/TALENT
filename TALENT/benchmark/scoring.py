@@ -6,6 +6,20 @@ from typing import Callable, Literal
 import numpy as np
 
 
+def _task_classes(task, labels):
+    """Check the task against the labels available for fitting."""
+    if task == "regression":
+        return None
+    if task not in ("binclass", "multiclass"):
+        raise ValueError("task_type must be binclass, multiclass or regression")
+    classes = np.unique(labels)
+    if task == "binclass" and len(classes) != 2:
+        raise ValueError("binclass requires exactly two classes")
+    if task == "multiclass" and len(classes) < 3:
+        raise ValueError("multiclass requires at least three classes")
+    return classes
+
+
 def mean_prediction_metrics(y_true, prediction):
     """Return observed and predicted means, and their signed difference.
 

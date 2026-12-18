@@ -286,6 +286,18 @@ second class in sorted training-label order, independent of the decision thresho
 Regression uses the original target units. To evaluate postprocessed predictions,
 call `TALENT.benchmark.mean_prediction_metrics(y_true, prediction)` on the final values.
 
+Use `result.to_dict()` to serialize a run. Undefined metrics become JSON `null`
+in the summary. The in-memory scores keep their original values. To tune a
+binary threshold, supply validation rows and choose `f1`, `accuracy`,
+`precision`, `recall`, `balanced_accuracy` or a label-based scorer. TALENT
+checks the task and threshold objective before fitting.
+
+For categorical indices, reuse the encoder and modes fitted on the training
+rows for validation and prediction. Unseen categories use the training mode
+whether the splits are processed together or separately. In the shared deep
+training loop, a final single row joins the preceding mini-batch when the
+network uses batch normalization.
+
 #### Reproducible benchmarks
 
 Use stable string row IDs to save the exact training, validation, test and context rows. This example compares logistic regression with the dummy baseline on the same 32 training rows and the same held-out data.
@@ -449,10 +461,10 @@ Preflight reads registry and installed-package metadata and checks the existence
 #### Choosing the HPO objective metric
 
 By default the hyperparameter search optimizes TALENT's historical objective
-(validation **Accuracy** for classification, **MAE / RMSE** for regression).
+(validation **Accuracy** for classification and a method-specific error for regression).
 With `tune=False`, TALENT fits once per model seed using the method configuration under `TALENT/configs/default/`, or the configuration supplied by the caller. Optuna samples the separate distributions under `TALENT/configs/opt_space/`; the default configuration does not enter the study automatically.
 
-The packaged logistic regression search samples L2 regularization on a log scale and reserves the second trial for an unpenalized fit. All candidates use the same 5,000-iteration limit. Random forests vary tree depth and feature sampling as well as leaf and split sizes. For k-nearest neighbors, the search excludes counts larger than the smallest training partition. With numerical encoding disabled, TALENT only samples the bin count if the search space explicitly requests it.
+The packaged logistic regression search samples L2 regularization on a log scale and reserves the second trial for an unpenalized fit. All candidates use the same 5,000-iteration limit. Random forests vary tree depth and feature sampling as well as leaf and split sizes. For k-nearest neighbors, the search excludes counts larger than the smallest training partition. For bin-based encoding, the bin count must be smaller than the smallest training partition. With numerical encoding disabled, TALENT only samples the bin count if the search space explicitly requests it.
 
 Changing a search space can change the trial sequence even with the same seed. Use a fresh output directory for a new search and keep the original version for any study you intend to resume.
 
