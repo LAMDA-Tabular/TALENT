@@ -79,12 +79,18 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 
 ## 📰 What's New
 
+- [2026-12] 🚀 **We’ve released [TabKit](https://github.com/LAMDA-Tabular/TabKit), a unified framework for tabular foundation models, supporting 30 models and 36 variants!** Switch between Lattice, TabPFN, TabICL, Kumo and more by changing just the model name. [Quickstart](https://github.com/LAMDA-Tabular/TabKit#quickstart) · [Supported Models](https://github.com/LAMDA-Tabular/TabKit/blob/main/docs/models.md)
+
 - [2026-12] Added **[Lattice and Lattice-tiny](https://github.com/hachure-ai/Lattice)** and **[TabAbax](https://github.com/tababax-research/TabAbax)** for local classification and regression. The **[TALENT Leaderboard](https://huggingface.co/spaces/LAMDA-Tabular/TALENT-leaderboard)** is live. Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5 and Mitra-v2, added optional fixed-configuration evaluation with `val_fraction=0`, kept the standard single-split workflow independent of CV, and improved compatibility with newer NumPy and scikit-learn versions. Narrowed XGBoost's default `min_child_weight` search to avoid trials that preclude tree splits, and enabled row subsampling in LightGBM's default search.
 
 - [2026-11] Added opt-in [cross-validation](#cross-validation), [cross-fold Optuna tuning and resumable studies](#tuning-across-folds-and-resuming-a-run), and separate fit, search, and prediction timing. Added Seldon, Seldon-mini, Inpriora, LimiX-2-1016, TabDPT 1.3, and explicit Causilo 1.0 and 1.5 entries. Fixed GrowNet's classification training.
 
 - [2026-10]🌟 Add the September 2026 wave of tabular foundation models: **[TabPFN-3.5](https://github.com/PriorLabs/TabPFN)**, **[LimiX-2](https://github.com/limix-ldm-ai/LimiX)**, **[NVIDIA Kumo Tabular](https://github.com/NVIDIA/structured-data-models)**, **[Mitra-v2](https://arxiv.org/abs/2609.04540)**, **[Causilo](https://github.com/nums-ai/causilo)**, **[Xiaomi-TabLDM](https://github.com/xiaomi-research/xiaomi-tabldm)** and **[EXAONE-Tabular](https://github.com/LGAI-Research/EXAONE-Tabular)**. The new adapters document their weight sources and supported options; `tabpfn_v3` now pins the TabPFN-3 checkpoint (`tabpfn>=9.0` changed the package default to TabPFN-3.5).
 - [2026-08]🌟 Add **[TRC](https://arxiv.org/abs/2603.16569)** (TPAMI 2026), a post-hoc representation corrector that trains and freezes an FT-Transformer backbone before learning representation re-estimation and light-space mapping.
+
+<details>
+<summary>Show earlier updates</summary>
+
 - [2026-07]🌟 Add **[TabFM](https://github.com/google-research/tabfm)** (Google Research, zero-shot tabular foundation model) as an optional method via `pip install -U "tabfm[pytorch]"`.
 - [2026-06]🌟 Add **[TabPFN v2.5](https://arxiv.org/abs/2511.08667)** (PriorLabs, Nov 2025) and **[TabDPT](https://github.com/layer6ai-labs/TabDPT-inference)** (Layer 6 AI, ICL + retrieval). TALENT now ships the full TabPFN family (v1, v2, v2.5, v3) plus TabDPT alongside the other tabular foundation models.
 - [2026-06]🌟 Evaluation improvements: **calibration metrics** (Brier, ECE) are now reported by default for every classifier, **decision thresholds** are tuned on the validation set for binary classification (used for Accuracy/F1/Precision/Recall; threshold-independent metrics like AUC/LogLoss/Brier/ECE are unaffected), and `RunResult` exposes a uniform `predict_proba`/`predict_labels` interface regardless of whether the underlying method natively returns logits or probabilities. Bundled checkpoints are now resolved via `importlib.resources` so methods work from any working directory.
@@ -116,6 +122,8 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 - [2024-07]🌟 Add [BiSHop](https://arxiv.org/abs/2404.03830) (ICML 2024).
 - [2024-06]🌟 Check out our new baseline [ModernNCA](https://arxiv.org/abs/2407.03257), inspired by traditional **Neighbor Component Analysis**, which outperforms both tree-based and other deep tabular models, while also reducing training time and model size!
 - [2024-06]🌟 Check out our [benchmark paper](https://arxiv.org/abs/2407.00956) about tabular data, which provides comprehensive evaluations of classical and deep tabular methods based on our toolbox in a fair manner!
+
+</details>
 
 ## 🌟 Methods
 
