@@ -79,6 +79,8 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 
 ## 📰 What's New
 
+- [2026-12] 🚀 **We’ve released [TabKit](https://github.com/LAMDA-Tabular/TabKit), a unified framework for tabular foundation models, supporting 30 models and 36 variants!** Switch between Lattice, TabPFN, TabICL, Kumo and more by changing just the model name. [Quickstart](https://github.com/LAMDA-Tabular/TabKit#quickstart) · [Supported Models](https://github.com/LAMDA-Tabular/TabKit/blob/main/docs/models.md)
+
 - [2026-12] Added **[Lattice and Lattice-tiny](https://github.com/hachure-ai/Lattice)** and **[TabAbax](https://github.com/tababax-research/TabAbax)** for local classification and regression. The **[TALENT Leaderboard](https://huggingface.co/spaces/LAMDA-Tabular/TALENT-leaderboard)** is live. Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5 and Mitra-v2, added optional fixed-configuration evaluation with `val_fraction=0`, kept the standard single-split workflow independent of CV, and improved compatibility with newer NumPy and scikit-learn versions. Narrowed XGBoost's default `min_child_weight` search to avoid trials that preclude tree splits, and enabled row subsampling in LightGBM's default search.
 
 - [2026-11] Added opt-in [cross-validation](#cross-validation), [cross-fold Optuna tuning and resumable studies](#tuning-across-folds-and-resuming-a-run), and separate fit, search, and prediction timing. Added Seldon, Seldon-mini, Inpriora, LimiX-2-1016, TabDPT 1.3, and explicit Causilo 1.0 and 1.5 entries. Fixed GrowNet's classification training.
