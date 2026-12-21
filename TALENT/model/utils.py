@@ -270,6 +270,14 @@ def sample_parameters(trial, space, base_config):
                     else default_value
                 )
 
+            elif distribution == '$logreg_C':
+                # Reserve one trial for the unpenalized model. C has no
+                # effect there. A one-trial search still tests an L2 model.
+                if trial.number == 1:
+                    result["penalty"] = None
+                else:
+                    result[label] = suggest("loguniform", label, *args)
+
             elif distribution == '$mlp_d_layers':
                 min_n_layers, max_n_layers, d_min, d_max = args
                 n_layers = trial.suggest_int('n_layers', min_n_layers, max_n_layers)
@@ -709,7 +717,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
             config['fit']["logging_level"] = "Silent"
 
         elif args.model_type == 'RandomForest':
-            config['model']['max_depth'] = 12
+            config['model'].setdefault('max_depth', 12)
 
         if args.model_type in ['resnet']:
             config['model']['activation'] = 'relu'

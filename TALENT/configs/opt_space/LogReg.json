@@ -2,21 +2,13 @@
     "LogReg": {
         "model": {
             "C": [
-                "loguniform",
+                "$logreg_C",
                 1e-05,
-                5
-            ],
-            "penalty": [
-                "categorical",
-                [
-                    "l2",
-                    null
-                ]
+                10000
             ],
             "max_iter": [
-                "int",
-                50,
-                500
+                "categorical",
+                [5000]
             ]
         },
         "fit": {}
