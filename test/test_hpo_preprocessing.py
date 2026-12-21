@@ -50,6 +50,27 @@ class PreprocessingTests(unittest.TestCase):
 
 
 class BinSearchTests(unittest.TestCase):
+    def test_nested_logreg_bins_fit_both_inner_training_folds(self):
+        x = np.arange(80.0).reshape(-1, 1)
+        y = (x[:, 0] % 2).astype(int)
+        info = dict(task_type="binclass", n_num_features=1, n_cat_features=0)
+        bounds = []
+        suggest_int = optuna.trial.Trial.suggest_int
+
+        def record(trial, name, low, high, **kwargs):
+            if name == "n_bins":
+                bounds.append(high)
+            return suggest_int(trial, name, low, high, **kwargs)
+
+        with tempfile.TemporaryDirectory() as path, patch.object(optuna.trial.Trial, "suggest_int", record):
+            TALENT.cross_validate(
+                "LogReg", list(map(str, range(len(y)))), x, None, y, info,
+                cv=2, hpo_cv=2, tune=True, n_trials=1, num_policy="Q_PLE",
+                tune_threshold=False, device="cpu", save_path=path,
+            )
+        # Each outer training partition has 32 rows, each inner context only 16.
+        self.assertEqual(bounds, [15, 15])
+
     def sample(self, outer_rows, inner_rows, *, numeric=True, bounds=None):
         _, spaces = _try_load_method_config("knn")
         if bounds:

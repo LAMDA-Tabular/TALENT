@@ -317,7 +317,7 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
                                 data=(ids, N, C, labels, info), metric=metric_name)
             kwargs["_benchmark_search"] = {"score_candidate": score, "persist": persistent,
                                            "recovery": recovery}
-            if hpo_cv is not None and method == "knn":
+            if hpo_cv is not None:
                 kwargs["_benchmark_search"]["min_train_rows"] = min(
                     len(fold.context) for fold in search_folds[split.split_id]
                 )
