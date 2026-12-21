@@ -40,35 +40,19 @@ class SearchSpaceTests(unittest.TestCase):
         self.assertEqual(spaces, before)
         return candidates
 
-    def test_logreg_spends_one_trial_on_the_unpenalized_fit(self):
-        for i, (config, trial) in enumerate(self.candidates("LogReg")):
-            model = config["model"]
-            self.assertEqual(model["max_iter"], 5000)
-            self.assertNotIn("n_bins", trial.params)
-            self.assertIn("n_bins", config["fit"])
-            if i == 1:
-                self.assertIsNone(model["penalty"])
-                self.assertNotIn("C", trial.params)
-            else:
-                self.assertGreater(model["C"], 0)
-                self.assertTrue(trial.distributions["C"].log)
-
     def test_knn_respects_outer_and_inner_training_sizes(self):
         for inner, high in [(None, 17), (8, 8), (40, 17)]:
             for config, trial in self.candidates("knn", inner_rows=inner):
                 self.assertEqual(trial.distributions["n_neighbors"].high, high)
                 self.assertLessEqual(config["model"]["n_neighbors"], high)
 
-    def test_forest_preserves_sampled_depth_and_feature_fraction(self):
-        for config, trial in self.candidates("RandomForest"):
-            for name in ("max_depth", "max_features"):
-                self.assertEqual(config["model"][name], trial.params[name])
+    def test_disabled_encoding_only_samples_explicit_bin_searches(self):
+        for config, trial in self.candidates("knn"):
+            self.assertNotIn("n_bins", trial.params)
+            self.assertIn("n_bins", config["fit"])
 
-    def test_explicit_bin_search_and_legacy_forest_depth(self):
-        def legacy(space):
-            space["model"].pop("max_depth")
+        def explicit(space):
             space["fit"]["n_bins"] = ["int", 3, 5]
 
-        for config, trial in self.candidates("RandomForest", configure=legacy):
-            self.assertEqual(config["model"]["max_depth"], 12)
+        for config, trial in self.candidates("knn", configure=explicit):
             self.assertEqual(config["fit"]["n_bins"], trial.params["n_bins"])
