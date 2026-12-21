@@ -34,6 +34,11 @@ import numpy as np
 
 from TALENT.benchmark.measurement import elapsed_call
 from TALENT.benchmark.scoring import mean_prediction_metrics
+from TALENT.model.lib.threshold import InvalidProbabilityError, validate_probability_values
+
+
+class EnsembleChangedError(RuntimeError):
+    """Inference changed the ensemble despite a request to keep it intact."""
 
 
 # ----------------------------------------------------------------------------
@@ -89,6 +94,9 @@ def standardize_predict_proba(
         arr = arr[:, 0]
 
     if output_type == OutputType.PROBABILITIES:
+        # Some adapters compute metrics before the evaluator tunes a threshold.
+        # Reject invalid values here before normalization or third-party scoring.
+        validate_probability_values(arr)
         if arr.ndim == 1:
             # Positive-class probability for a binary task -> expand.
             return np.stack([1.0 - arr, arr], axis=1)
@@ -258,6 +266,9 @@ def evaluate(
                 vres, metric_names = method.metric(
                     test_proba, test_labels, y_info, threshold=threshold
                 )
+        except (EnsembleChangedError, InvalidProbabilityError):
+            # Switching to argmax cannot repair invalid predictions.
+            raise
         except Exception as exc:  # pragma: no cover -- defensive fallback
             if return_validation_predictions or isinstance(threshold_metric, Scorer):
                 raise

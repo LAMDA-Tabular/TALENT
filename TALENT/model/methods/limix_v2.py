@@ -20,6 +20,7 @@ from importlib import import_module
 from pathlib import Path
 
 from TALENT.model.methods.limix import LimiXMethod
+from TALENT.model.lib.evaluation import EnsembleChangedError
 from TALENT.model.lib.query_batches import query_batch_size
 
 _INSTALL = "pip install git+https://github.com/limix-ldm-ai/LimiX.git (Python >= 3.12)"
@@ -123,7 +124,7 @@ class LimiXV2Method(LimiXMethod):
         if self.require_full_ensemble:
             for name in _ENSEMBLE_FALLBACKS:
                 if getattr(self.model, name):
-                    raise RuntimeError(f'LimiX changed its ensemble during inference ({name})')
+                    raise EnsembleChangedError(f'LimiX changed its ensemble during inference ({name})')
         return predictions
 
 

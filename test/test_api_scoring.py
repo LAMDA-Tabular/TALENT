@@ -4,6 +4,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
@@ -68,6 +70,26 @@ class PublicRunTests(unittest.TestCase):
                            save_path=self.path, device="cpu")
         self.assertFalse(list(self.path.iterdir()))
 
+    def test_unrelated_validation_failure_still_warns_and_restores_test_state(self):
+        from TALENT.model.classical_methods.logreg import LogRegMethod
+
+        predict = LogRegMethod.predict
+
+        def fail_on_validation(method, data, info, model_name):
+            result = predict(method, data, info, model_name)
+            if len(data[2]["test"]) == len(self.train[2]["val"]):
+                raise ValueError("validation unavailable")
+            return result
+
+        test = ({"test": self.x[50:]}, None, {"test": self.y[50:]})
+        with patch.object(LogRegMethod, "predict", fail_on_validation):
+            with self.assertWarnsRegex(UserWarning, "falling back to argmax"):
+                result = TALENT.run("LogReg", self.train, test, self.info, device="cpu",
+                                    return_method=True, save_path=self.path)
+        self.assertIsNone(result.threshold)
+        np.testing.assert_array_equal(result.method.y_test, test[2]["test"])
+        np.testing.assert_array_equal(result.predict_labels, result.predict_proba.argmax(axis=1))
+
     def test_summary_handles_path_and_undefined_loss_without_changing_results(self):
         result = TALENT.run("LogReg", self.train, self.test, self.info, device="cpu",
                             save_path=self.path, measure=True, seed_num=2)
@@ -81,3 +103,50 @@ class PublicRunTests(unittest.TestCase):
         for key in ("fit", "predict", "validation_predict"):
             self.assertEqual(summary[key + "_time"],
                              np.mean([s[key + "_seconds"] for s in result.measurements["seeds"]]))
+
+
+class ValidationPredictionTests(unittest.TestCase):
+    def run_limix(self, *, changed_on=None, invalid_probability=None, strict=True):
+        x = np.arange(80.0).reshape(-1, 1)
+        y = (x[:, 0] % 2).astype(int)
+        train = ({"train": x[:50], "val": x[50:70]}, None, {"train": y[:50], "val": y[50:70]})
+        test = ({"test": x[70:]}, None, {"test": y[70:]})
+        info = dict(task_type="binclass", n_num_features=1, n_cat_features=0)
+
+        class Predictor:
+            def __init__(self, **kwargs):
+                self.cuda_pipeline_fallback_audit = []
+                self.polynomial_interaction_runtime_retry_audit = []
+                self.svd_runtime_retry_audit = []
+
+            def predict(self, support, labels, query, task_type):
+                if len(query) == changed_on:
+                    self.cuda_pipeline_fallback_audit.append("fallback")
+                p = np.where(query[:, 0] % 2 == 1, 0.4, 0.2)
+                if len(query) == 20 and invalid_probability is not None:
+                    p[0] = invalid_probability
+                return np.column_stack((1 - p, p))
+
+        backend = SimpleNamespace(__name__="ldm_limix.inference.predictor", LimiXPredictor=Predictor)
+        config = dict(model={}, training={}, general=dict(
+            model_path=__file__, inference_config=__file__, require_full_ensemble=strict,
+        ))
+        with tempfile.TemporaryDirectory() as path, patch(
+            "TALENT.model.methods.limix_v2._predictor_module", return_value=backend
+        ):
+            return TALENT.run("limix_v2", train, test, info, config=config, device="cpu", save_path=path)
+
+    def test_default_f1_tunes_threshold_when_ensemble_is_allowed(self):
+        for result in (self.run_limix(), self.run_limix(changed_on=20, strict=False)):
+            self.assertTrue(0.2 < result.threshold < 0.4)
+            self.assertEqual(dict(zip(result.metric_names, result.metrics))["Accuracy"], 1.0)
+
+    def test_strict_ensemble_rejects_changes_on_test_or_validation(self):
+        for size in (10, 20):
+            with self.subTest(rows=size), self.assertRaisesRegex(RuntimeError, "changed its ensemble"):
+                self.run_limix(changed_on=size)
+
+    def test_default_f1_rejects_invalid_validation_probabilities(self):
+        for value in (np.nan, np.inf, -0.1, 1.1):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "finite probabilities"):
+                self.run_limix(invalid_probability=value, strict=False)

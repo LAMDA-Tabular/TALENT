@@ -20,16 +20,24 @@ from TALENT.benchmark.scoring import Scorer
 import numpy as np
 
 
+class InvalidProbabilityError(ValueError):
+    """A predictor supplied invalid class probabilities."""
+
+
+def validate_probability_values(values: np.ndarray) -> None:
+    if not np.all((0 <= values) & (values <= 1)):
+        raise InvalidProbabilityError("Expected finite probabilities in [0, 1]")
+
+
 def _positive_class_proba(y_proba: np.ndarray) -> np.ndarray:
     """Coerce ``y_proba`` to a 1D positive-class probability array."""
     y_proba = np.asarray(y_proba, dtype=np.float64)
-    if not np.all((0 <= y_proba) & (y_proba <= 1)):
-        raise ValueError("Expected finite probabilities in [0, 1]")
+    validate_probability_values(y_proba)
     if y_proba.ndim == 1:
         return y_proba
     if y_proba.ndim == 2 and y_proba.shape[1] == 2:
         return y_proba[:, 1]
-    raise ValueError(
+    raise InvalidProbabilityError(
         f"tune_threshold expects binary probabilities, got shape {y_proba.shape}."
     )
 
