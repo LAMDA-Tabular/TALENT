@@ -144,7 +144,6 @@ class ModernNCAMethod(Method):
         test_logit, test_label = [], []
         with torch.no_grad():
             for i, (X, y) in tqdm(enumerate(self.test_loader)):
-                # [cite_start]Restored logic [cite: 201, 202, 203, 204, 205, 206]
                 if self.N is not None and self.C is not None:
                     X_num, X_cat = X[0], X[1]
                 elif self.C is not None and self.N is None:
@@ -177,7 +176,7 @@ class ModernNCAMethod(Method):
                     candidate_x = candidate_x,
                     candidate_y = candidate_y,
                     is_train = False,
-                ).squeeze(-1)
+                )
 
                 test_logit.append(pred)
                 test_label.append(y)
@@ -238,7 +237,7 @@ class ModernNCAMethod(Method):
                 candidate_x = candidate_x,
                 candidate_y = candidate_y,
                 is_train = True,
-            ).squeeze(-1)
+            )
             
             loss = self.criterion(pred, y)
             
@@ -297,7 +296,7 @@ class ModernNCAMethod(Method):
                     candidate_x = candidate_x,
                     candidate_y = candidate_y,
                     is_train = False,
-                ).squeeze(-1)
+                )
                 
                 test_logit.append(pred)
                 test_label.append(y)

@@ -33,6 +33,12 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 from TALENT.benchmark.measurement import elapsed_call
+from TALENT.benchmark.scoring import mean_prediction_metrics
+from TALENT.model.lib.threshold import InvalidProbabilityError, validate_probability_values
+
+
+class EnsembleChangedError(RuntimeError):
+    """Inference changed the ensemble despite a request to keep it intact."""
 
 
 # ----------------------------------------------------------------------------
@@ -88,6 +94,9 @@ def standardize_predict_proba(
         arr = arr[:, 0]
 
     if output_type == OutputType.PROBABILITIES:
+        # Some adapters compute metrics before the evaluator tunes a threshold.
+        # Reject invalid values here before normalization or third-party scoring.
+        validate_probability_values(arr)
         if arr.ndim == 1:
             # Positive-class probability for a binary task -> expand.
             return np.stack([1.0 - arr, arr], axis=1)
@@ -177,8 +186,9 @@ def evaluate(
         ``predict_proba``, ``predict_labels``, ``threshold``.
 
         - ``loss`` -- raw loss as returned by ``method.predict()``
-        - ``metrics`` / ``metric_names`` -- tuned-threshold metrics if
-          binclass + tune_threshold, otherwise the original metrics
+        - ``metrics`` / ``metric_names`` -- model metrics, recomputed after
+          threshold tuning when requested. Regression and probabilistic binary
+          tasks also report the observed mean, predicted mean and signed bias.
         - ``predictions`` -- raw method output (whatever ``predict()`` returned)
         - ``predict_proba`` -- ``(N, K)`` ndarray of probabilities, or
           ``None`` for regression / class-label methods
@@ -215,6 +225,7 @@ def evaluate(
     # ------ 2. Tune threshold on the validation set ---------------------------
     threshold: Optional[float] = None
     validation_predictions = validation_proba = None
+    validation_predict_time = 0.0
     select_threshold = decision_threshold is None and is_binclass and tune_threshold
 
     if decision_threshold is not None:
@@ -222,13 +233,17 @@ def evaluate(
         scores = test_predictions if test_proba is None else test_proba
         vres, metric_names = method.metric(scores, test_labels, y_info, threshold=threshold)
     if select_threshold or return_validation_predictions:
+        validation_predict_time = None
         # Adapters replace their query arrays and loader on each predict call.
         test_state = {name: getattr(method, name)
                       for name in ("N_test", "C_test", "y_test", "test_loader", "predict_time")
                       if hasattr(method, name)}
         try:
             val_data = _val_as_test(train_val_data)
-            val_result = method.predict(val_data, info, model_name=model_name)
+            val_result, validation_predict_time = elapsed_call(
+                "validation_predict_seconds", device, method.predict, val_data, info,
+                model_name=model_name,
+            )
             if len(val_result) == 4:
                 _, _, _, val_predictions = val_result
             else:
@@ -251,6 +266,9 @@ def evaluate(
                 vres, metric_names = method.metric(
                     test_proba, test_labels, y_info, threshold=threshold
                 )
+        except (EnsembleChangedError, InvalidProbabilityError):
+            # Switching to argmax cannot repair invalid predictions.
+            raise
         except Exception as exc:  # pragma: no cover -- defensive fallback
             if return_validation_predictions or isinstance(threshold_metric, Scorer):
                 raise
@@ -271,6 +289,23 @@ def evaluate(
         else:
             predict_labels = test_proba.argmax(axis=1)
 
+    # Keep the existing metric order. Use the original test targets, not
+    # the adapter's standardized regression targets or validation labels.
+    binary_proba = is_binclass and test_proba is not None and test_proba.shape[1] == 2
+    if test_data is not None and (is_regression or binary_proba):
+        targets = _to_numpy(test_data[2]["test"])
+        if is_regression:
+            estimates = _to_numpy(test_predictions)
+        else:
+            from sklearn.preprocessing import LabelEncoder
+
+            encoder = LabelEncoder().fit(_to_numpy(train_val_data[2]["train"]).reshape(-1))
+            targets = encoder.transform(targets.reshape(-1))
+            estimates = test_proba[:, 1]
+        means = mean_prediction_metrics(targets, estimates)
+        vres = (*vres, *means.values())
+        metric_names = (*metric_names, *means)
+
     if scoring is not None:
         if scoring.name in metric_names:
             raise ValueError(f"Custom scorer name {scoring.name!r} duplicates a reported metric")
@@ -281,6 +316,7 @@ def evaluate(
     return {
         "validation_predictions": validation_predictions,
         "validation_predict_proba": validation_proba,
+        "validation_predict_time": validation_predict_time,
         "predict_time": predict_time,
         "loss": float(vl) if vl == vl else float("nan"),  # NaN-safe coercion
         "metrics": tuple(vres),

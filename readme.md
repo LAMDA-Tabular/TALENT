@@ -279,6 +279,25 @@ print("Mean metrics:", dict(zip(result.metric_names, result.metrics_mean)))
 print("Std metrics:",  dict(zip(result.metric_names, result.metrics_std)))
 ```
 
+For regression and probabilistic binary classification, the test metrics also include
+`ObservedMean`, `PredictedMean` and `CalibrationBias` (observed minus predicted).
+Positive values indicate underprediction. Binary tasks use the probability of the
+second class in sorted training-label order, independent of the decision threshold.
+Regression uses the original target units. To evaluate postprocessed predictions,
+call `TALENT.benchmark.mean_prediction_metrics(y_true, prediction)` on the final values.
+
+Use `result.to_dict()` to serialize a run. Undefined metrics become JSON `null`
+in the summary. The in-memory scores keep their original values. To tune a
+binary threshold, supply validation rows and choose `f1`, `accuracy`,
+`precision`, `recall`, `balanced_accuracy` or a label-based scorer. TALENT
+checks the task and threshold objective before fitting.
+
+For categorical indices, reuse the encoder and modes fitted on the training
+rows for validation and prediction. Unseen categories use the training mode
+whether the splits are processed together or separately. In the shared deep
+training loop, a final single row joins the preceding mini-batch when the
+network uses batch normalization.
+
 #### Reproducible benchmarks
 
 Use stable string row IDs to save the exact training, validation, test and context rows. This example compares logistic regression with the dummy baseline on the same 32 training rows and the same held-out data.
@@ -344,7 +363,7 @@ for chronological selection. The timestamps follow the supplied order within
 each holdout. For every reduced holdout, `result.provenance["holdout_indices"]`
 records its original row positions in prediction order. Training rows are unchanged.
 
-**Measuring a run.** Every run reports three durations in seconds. `result.fit_time` and `result.predict_time` measure the final fit and test prediction calls, averaged across seeds. Individual times are in `result.per_seed`. `result.hpo_time` measures the Optuna search once across all seeds, including candidate training and validation. It is zero when tuning is disabled or an existing tuned configuration is loaded. Both CLIs report the shared search as `HPO_Time`. CUDA timings synchronise the configured device. Test timing includes preprocessing and metrics inside the adapter's prediction call and excludes the evaluator's separate threshold search. Use `result.fit_role` to interpret fit time. Frozen in-context adapters such as Mitra and LimiX report `context_setup` and `result.parameter_training_time == 0.0`. Their measured fit still includes support preparation and checkpoint loading performed inside the call. Ordinary estimators report `model_fit`, and pretrained backends that manage their own fit report `backend_fit`. For both, `parameter_training_time` is `None` because parameter updates are not timed separately. Older versions relied on adapter-specific timings, so historical times can differ.
+**Measuring a run.** `result.fit_time`, `result.predict_time` and `result.validation_predict_time` give seconds for the final fit, test prediction and separate validation prediction, averaged across seeds. Individual times are in `result.per_seed`. Validation prediction has a zero duration when skipped and `None` when its duration is unavailable. `result.hpo_time` measures the Optuna search once across all seeds, including candidate training and validation. It is zero when tuning is disabled or an existing tuned configuration is loaded. Both CLIs report the shared search as `HPO_Time`. CUDA timings synchronise the configured device. Prediction timings include preprocessing and metrics inside the corresponding adapter call. Use `result.fit_role` to interpret fit time. Frozen in-context adapters such as Mitra and LimiX report `context_setup` and `result.parameter_training_time == 0.0`. Their measured fit includes support preparation and checkpoint loading. Other estimators report `model_fit` or `backend_fit` and leave `parameter_training_time` unspecified. Historical versions used adapter-specific timings.
 
 Pass `measure=True` for initialization, shared tuning time (including cache lookup), memory and provenance. Where instrumented, `load_seconds` measures backend initialization with checkpoint loading and overlaps fit time.
 
@@ -424,6 +443,7 @@ Both Lattice variants use eight ensemble members by default. Set `general.n_esti
 TabAbax uses eight ensemble members by default, configurable via `general.n_estimators`. Its backend manages query batching and context subsampling. Set `general.context_subsample=False` to disable the backend's automatic context subsampling. Fitting prepares the context with frozen weights.
 
 The LimiX 2.0 backend imports Triton even during CPU inference. On Windows, the local CPU checks used `triton-windows` for this dependency.
+With `ldm-limix` 2.0, setting `general.test_batch_size` explicitly to `None` lets the default full-query mode halve the query batch after a CUDA memory failure. The labelled context stays fixed. Use `general.test_batch_mode="fixed"` with a positive batch size to start with a cap. Set `general.require_full_ensemble=True` to raise an error if a resource fallback changes the feature pipeline or omits an ensemble member.
 
 ```python
 spec = TALENT.get_method_spec("tabdpt_v1_3")
@@ -441,8 +461,12 @@ Preflight reads registry and installed-package metadata and checks the existence
 #### Choosing the HPO objective metric
 
 By default the hyperparameter search optimizes TALENT's historical objective
-(validation **Accuracy** for classification, **MAE / RMSE** for regression).
+(validation **Accuracy** for classification and a method-specific error for regression).
 With `tune=False`, TALENT fits once per model seed using the method configuration under `TALENT/configs/default/`, or the configuration supplied by the caller. Optuna samples the separate distributions under `TALENT/configs/opt_space/`; the default configuration does not enter the study automatically.
+
+For k-nearest neighbors, the search excludes counts larger than the smallest training partition. For bin-based encoding, the bin count must be smaller than the smallest training partition. With numerical encoding disabled, TALENT only samples the bin count if the search space explicitly requests it.
+
+Changing a search space can change the trial sequence even with the same seed. Use a fresh output directory for a new search and keep the original version for any study you intend to resume.
 
 Pass `tune_metric` to optimize any metric that `Method.metric` reports instead;
 the optimization direction is inferred automatically.
@@ -515,6 +539,15 @@ scoring. Set `config={"general": {"predict_chunk_size": 256}}` to request
 batches of at most 256 rows in TabPFN v1, v2, Real-TabPFN, v2.5, v3 and
 v3.5, TabFM, Mitra v1 and v2, Seldon and Seldon-mini. LimiX-2 and its 1016
 release forward this setting to the publisher's `test_batch_size`.
+With `ldm-limix`, set `general.test_batch_mode="full_first"` and
+`general.test_batch_size=None` to try the full query first and halve the
+query batch after a CUDA resource error. The training context stays fixed.
+Use `test_batch_mode="fixed"` with a positive `test_batch_size` to start
+with that batch size. Set `general.require_full_ensemble=True` to reject
+predictions when a resource fallback changes or drops an ensemble member.
+This check also applies to validation predictions during threshold tuning.
+An ensemble violation or invalid validation probabilities stop the run
+instead of switching to argmax predictions.
 
 TabPFN v1 and TabFM start with the entire query by default, bundled TabPFN v2
 and Real-TabPFN start with up to 8,192 rows, and Mitra starts with up to
