@@ -3,8 +3,8 @@
 Most tabular foundation models ship a scikit-learn style estimator
 (``fit`` / ``predict`` / ``predict_proba``) and need the raw features:
 no normalization, categorical columns as ordinal indices, no numerical
-encoding, and no hyper-parameter tuning. This base class implements that
-shared pipeline once:
+encoding, and (unless ``supports_tuning`` is set) no hyper-parameter tuning.
+This base class implements that shared pipeline once:
 
 * ``data_format`` -- NaN handling, label processing and ordinal encoding of
   categorical columns (fitted on train, re-applied at test time);

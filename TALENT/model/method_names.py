@@ -58,6 +58,7 @@ METHOD_DISPLAY_NAMES: dict[str, str] = {
     "amformer": "AMFormer",
     "t2gformer": "T2G-Former",
     "ptarl": "PTARL",
+    "trc": "TRC",
     "saint": "SAINT",
     "tabtransformer": "TabTransformer",
     "trompt": "Trompt",

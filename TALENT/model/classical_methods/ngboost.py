@@ -3,6 +3,7 @@ from TALENT.model.classical_methods.xgboost import XGBoostMethod
 class NGBoostMethod(XGBoostMethod):
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
+        assert(args.cat_policy != 'indices')
 
     def construct_model(self, model_config = None):
         if model_config is None:
