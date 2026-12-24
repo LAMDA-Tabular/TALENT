@@ -56,7 +56,7 @@ Some methods in TALENT require additional dependencies for specific tasks. If yo
   Check the selected method's weight source with ``TALENT.get_method_spec(name).weights``. The adapters for TabPFN v2, Real-TabPFN, TabICL, Mitra, Mitra-v2, LimiX and TabSwift fetch their checkpoints from the Hugging Face Hub when they are not bundled, which needs ``huggingface_hub`` (listed in ``requirements.txt``). TabPFN v2.5 / v2.6 / v3 / 3.5 require accepting the model license once (set ``TABPFN_TOKEN`` on headless machines). On machines without internet access, run each model once on a connected machine and reuse the caches (``HF_HOME`` with ``HF_HUB_OFFLINE=1``, ``TABPFN_MODEL_CACHE_DIR``, ``TALENT_CACHE_DIR``).
 
 - **TabPack** (``tabpack``): ``pip install "tabpackage[sklearn]==0.0.2.dev0"``
-- **Classical methods**: ``ebm`` needs ``pip install "interpret>=0.7"``, ``aplr`` needs ``pip install "aplr>=10.26.0"`` and ``chimeraboost`` needs ``pip install "chimeraboost>=0.30.0"``. ``ExtraTrees`` uses scikit-learn.
+- **Classical methods**: ``ebm`` needs ``pip install "interpret>=0.7"``, ``aplr`` needs ``pip install "aplr>=10.26.0"``, ``chimeraboost`` needs ``pip install "chimeraboost>=0.30.0"`` and ``figs`` needs ``pip install "imodels>=3.0.4"``. ``DecisionTree``, ``ExtraTrees``, ``AdaBoost``, ``HistGradientBoosting``, ``ElasticNet`` and ``LDA`` use scikit-learn.
 
 ==========================
 Installation

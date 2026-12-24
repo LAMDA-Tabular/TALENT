@@ -104,3 +104,9 @@ TALENT integrates the following classical machine learning methods, which serve 
 15. `EBM <https://github.com/interpretml/interpret>`__: The Explainable Boosting Machine, an additive glass-box model with pairwise interactions. Use ``ebm``. Requires ``pip install "interpret>=0.7"``.
 16. `APLR <https://github.com/ottenbreit-data-science/aplr>`__: Automatic Piecewise Linear Regression, a boosted sum of piecewise linear terms that stays interpretable at low interaction levels. Use ``aplr``. Requires ``pip install "aplr>=10.26.0"``.
 17. `ChimeraBoost <https://github.com/bbstats/chimeraboost>`__: Gradient boosting with oblivious trees and ordered target statistics for categorical features. Use ``chimeraboost``. Requires ``pip install "chimeraboost>=0.30.0"``.
+18. `Decision Tree <https://scikit-learn.org/stable/modules/tree.html>`__: A single classification or regression tree. Small trees can be read as a set of rules. Use ``DecisionTree``.
+19. `Elastic Net <https://doi.org/10.1111/j.1467-9868.2005.00503.x>`__: Linear regression with L1 and L2 penalties, including ridge and lasso as special cases. Regression only. Use ``ElasticNet``.
+20. `LDA <https://doi.org/10.1111/j.1469-1809.1936.tb02137.x>`__: Linear discriminant analysis with a shrunken covariance estimate. Classification only. Use ``LDA``.
+21. `AdaBoost <https://doi.org/10.1006/jcss.1997.1504>`__: Boosting that reweights the training rows after every weak learner. Use ``AdaBoost``.
+22. `HistGradientBoosting <https://scikit-learn.org/stable/modules/ensemble.html#histogram-based-gradient-boosting>`__: scikit-learn's histogram-based gradient boosting. Use ``HistGradientBoosting``.
+23. `FIGS <https://arxiv.org/abs/2201.11931>`__: Fast Interpretable Greedy-Tree Sums, a sum of a few shallow trees with a limited total number of rules. Use ``figs``. Requires ``pip install "imodels>=3.0.4"``.

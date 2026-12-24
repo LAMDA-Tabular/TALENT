@@ -1,0 +1,18 @@
+{
+    "LDA": {
+        "model": {
+            "solver": [
+                "categorical",
+                [
+                    "lsqr"
+                ]
+            ],
+            "shrinkage": [
+                "uniform",
+                0.0,
+                1.0
+            ]
+        },
+        "fit": {}
+    }
+}

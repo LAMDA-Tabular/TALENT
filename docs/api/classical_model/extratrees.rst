@@ -22,7 +22,7 @@ Extra Trees grows an ensemble of decision trees. Each split picks the best of se
    - Inherits from the KnnMethod class
    - Supports binary and multiclass classification
    - Uses the scikit-learn implementation
-   - Shares its preprocessing with Extra Trees
+   - Shares its preprocessing with Random Forest
    - Saves the trained model to a pickle file for later use
 
    .. method:: __init__(args, is_regression)

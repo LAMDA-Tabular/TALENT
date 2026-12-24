@@ -297,7 +297,7 @@ _PROBS = OutputType.PROBABILITIES
 _LABELS = OutputType.CLASS_LABELS
 
 
-# Weight source shared by the `tabpfn`-package models (v2.5 / v3 / v3.5).
+# Weight source shared by the `tabpfn`-package models (v2.5 / v2.6 / v3 / v3.5).
 _TABPFN_WEIGHTS = (
     "Downloaded automatically by the `tabpfn` package (Hugging Face Prior-Labs/...). "
     "The model license must be accepted once; for headless runs accept it on the "
@@ -433,7 +433,8 @@ _METHODS_DEEP = [
           supports_hpo=False, train_row_limit=100_000,
           backend_distribution="tabpfn",
           weights=_TABPFN_WEIGHTS,
-          notes="TabPFN v2.6 (PriorLabs 2026; external `tabpfn>=8.0.0`, pinned via ModelVersion.V2_6)."),
+          notes="TabPFN v2.6 (PriorLabs 2026; external `tabpfn>=8.0.0`, pinned via "
+                "ModelVersion.V2_6). Prior Labs lists 100k rows for the local model."),
     _spec("tabpfn_v3", "TALENT.model.methods.tabpfn_v3", "TabPFNv3Method",
           _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
@@ -700,6 +701,13 @@ _METHODS_CLASSICAL = [
           _CLASSICAL, _CPU, _LABELS, cat_policy=_ALL_CAT_POLICIES,
           supports_classification=False, supports_hpo=False,
           notes="Regression-only; returns point estimates."),
+    _spec("ElasticNet", "TALENT.model.classical_methods.elasticnet", "ElasticNetMethod",
+          _CLASSICAL, _CPU, _LABELS, cat_policy=_ALL_CAT_POLICIES,
+          supports_classification=False,
+          notes="Regression-only; covers ridge (l1_ratio=0) and lasso (l1_ratio=1)."),
+    _spec("LDA", "TALENT.model.classical_methods.lda", "LDAMethod",
+          _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES,
+          supports_regression=False),
     _spec("xgboost", "TALENT.model.classical_methods.xgboost", "XGBoostMethod",
           _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES,
           notes="GPU-capable when CUDA available (see utils.tune_hyper_parameters)."),
@@ -708,10 +716,17 @@ _METHODS_CLASSICAL = [
           notes="Uses native categorical handling via cat_policy='indices'."),
     _spec("lightgbm", "TALENT.model.classical_methods.lightgbm", "LightGBMMethod",
           _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES),
+    _spec("DecisionTree", "TALENT.model.classical_methods.decisiontree", "DecisionTreeMethod",
+          _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES),
     _spec("RandomForest", "TALENT.model.classical_methods.randomforest", "RandomForestMethod",
           _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES),
     _spec("ExtraTrees", "TALENT.model.classical_methods.extratrees", "ExtraTreesMethod",
           _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES),
+    _spec("AdaBoost", "TALENT.model.classical_methods.adaboost", "AdaBoostMethod",
+          _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES),
+    _spec("HistGradientBoosting", "TALENT.model.classical_methods.histgradientboosting", "HistGradientBoostingMethod",
+          _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES,
+          notes="Holds out part of the training partition for early stopping."),
     _spec("chimeraboost", "TALENT.model.classical_methods.chimeraboost", "ChimeraBoostMethod",
           _CLASSICAL, _CPU, _PROBS, cat_policy=("indices",),
           backend_distribution="chimeraboost",
@@ -724,6 +739,10 @@ _METHODS_CLASSICAL = [
           _CLASSICAL, _CPU, _PROBS, cat_policy=("indices",),
           backend_distribution="aplr",
           notes="Automatic Piecewise Linear Regression; interpretable when max_interaction_level is low."),
+    _spec("figs", "TALENT.model.classical_methods.figs", "FIGSMethod",
+          _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES,
+          backend_distribution="imodels",
+          notes="Fast Interpretable Greedy-Tree Sums; a small sum of shallow trees."),
     _spec("svm", "TALENT.model.classical_methods.svm", "SvmMethod",
           _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES,
           notes="LinearSVC + CalibratedClassifierCV for probability calibration."),

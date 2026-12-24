@@ -1,0 +1,28 @@
+{
+    "DecisionTree": {
+        "model": {
+            "max_depth": [
+                "int",
+                2,
+                12
+            ],
+            "min_samples_split": [
+                "int",
+                2,
+                50
+            ],
+            "min_samples_leaf": [
+                "int",
+                1,
+                50
+            ],
+            "ccp_alpha": [
+                "?loguniform",
+                0.0,
+                1e-06,
+                0.01
+            ]
+        },
+        "fit": {}
+    }
+}

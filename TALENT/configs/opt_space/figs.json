@@ -1,0 +1,23 @@
+{
+    "figs": {
+        "model": {
+            "max_rules": [
+                "int",
+                4,
+                50
+            ],
+            "max_trees": [
+                "int",
+                1,
+                15
+            ],
+            "min_impurity_decrease": [
+                "?loguniform",
+                0.0,
+                1e-06,
+                0.01
+            ]
+        },
+        "fit": {}
+    }
+}

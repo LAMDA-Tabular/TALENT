@@ -13,21 +13,27 @@ Available Methods
 - Support Vector Machine (SVM)
 - XGBoost
 - K-Nearest Neighbors (KNN)
+- Decision Tree
 - Random Forest
 - Extra Trees
 - LightGBM
 - CatBoost
+- AdaBoost
+- HistGradientBoosting
 - ChimeraBoost
 - EBM
 - APLR
+- FIGS
 
 **Classification Only Methods:**
 - Logistic Regression
+- Linear Discriminant Analysis (LDA)
 - Naive Bayes
 - Nearest Centroid Method (NCM)
 
 **Regression Only Methods:**
 - Linear Regression
+- Elastic Net
 
 **Baseline Methods:**
 - Dummy Classifier/Regressor
@@ -72,9 +78,13 @@ This section contains documentation for all classical machine learning methods i
    knn
    logreg
    catboost
+   adaboost
+   histgradientboosting
    chimeraboost
    ebm
    aplr
+   figs
+   decisiontree
    randomforest
    extratrees
    lightgbm
@@ -82,4 +92,6 @@ This section contains documentation for all classical machine learning methods i
    ncm
    dummy
    lr
+   elasticnet
+   lda
 

@@ -45,7 +45,7 @@ autodoc_default_options = {
 autodoc_mock_imports = [
     'torch', 'torchvision', 'sklearn', 'numpy', 'pandas', 'scipy',
     'xgboost', 'lightgbm', 'catboost', 'optuna', 'faiss',
-    'interpret', 'aplr', 'chimeraboost',
+    'interpret', 'aplr', 'chimeraboost', 'imodels',
     'category_encoders', 'tqdm', 'matplotlib', 'seaborn', 'delu',
     'einops', 'qhoptim', 'statsmodels', 'patsy'
 ]
