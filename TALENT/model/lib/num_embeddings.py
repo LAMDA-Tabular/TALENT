@@ -398,11 +398,8 @@ class _UnaryEncodingImpl(nn.Module):
                 f'The input must have at least two dimensions, however: {x.ndim=}'
             )
 
-        # Compute which bin each value falls into
-        x = (x[..., None] - self.edges).sign().cumsum(dim=-1)
-
-        # Ensure values are within [0, 1] range for unary encoding
-        x = x.clamp(0, 1)
+        # Set one bit for each bin whose left edge the value has reached
+        x = (x[..., None] >= self.edges).to(x.dtype)
 
         return x
 
