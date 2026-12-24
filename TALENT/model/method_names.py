@@ -48,6 +48,7 @@ METHOD_DISPLAY_NAMES: dict[str, str] = {
     "lightgbm": "LightGBM",
     "xgboost": "XGBoost",
     "chimeraboost": "ChimeraBoost",
+    "ngboost": "NGBoost",
     "HistGradientBoosting": "HistGradientBoosting",
     "AdaBoost": "AdaBoost",
     # ---- Deep tabular — transformers --------------------------------------
@@ -95,6 +96,7 @@ METHOD_DISPLAY_NAMES: dict[str, str] = {
     "ebm": "EBM",
     "aplr": "APLR",
     "figs": "FIGS",
+    "scorecard": "Scorecard",
     "svm": "SVM",
     "NaiveBayes": "Naive Bayes",
     "NCM": "NCM",

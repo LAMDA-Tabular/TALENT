@@ -2,7 +2,8 @@
 
 iLTM combines tree embeddings, a pretrained hypernetwork and retrieval, then
 fine-tunes every ensemble member. The validation partition drives early
-stopping. Estimator options are read from ``config['model']``.
+stopping and scores the tuning trials. Estimator options are read from
+``config['model']``, and the search space follows the authors' library.
 
 Setup:
     pip install 'iltm>=0.1.8'
@@ -14,6 +15,8 @@ from TALENT.model.methods.foundation_base import SklearnFoundationMethod, resolv
 
 
 class iLTMMethod(SklearnFoundationMethod):
+    supports_tuning = True
+
     def construct_model(self, model_config=None, cat_indices=None):
         try:
             from iltm import iLTMClassifier, iLTMRegressor
@@ -49,3 +52,10 @@ class iLTMMethod(SklearnFoundationMethod):
         if "val" in self.y:
             eval_set = (self._features("val"), self.y["val"])
         self.model.fit(X, y, eval_set=eval_set)
+
+    def fit(self, data, info, train=True, config=None):
+        super().fit(data, info, train, config)
+        if "val" in self.y:
+            from TALENT.model.lib.tuning_metric import select_objective
+            vres, metric_name = self.metric(self._predict_raw(self._features("val")), self.y["val"], self.y_info)
+            self.trlog["best_res"], _ = select_objective(vres, metric_name, self.args, self.is_regression)

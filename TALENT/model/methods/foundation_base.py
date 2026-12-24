@@ -55,13 +55,15 @@ class SklearnFoundationMethod(Method):
     """Base class for pre-trained, sklearn-style tabular foundation models."""
 
     supports_train_only = True
+    # Models that are fine-tuned on each dataset can support HPO.
+    supports_tuning = False
 
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
         assert args.normalization == 'none'
         assert args.cat_policy == 'indices'
         assert args.num_policy == 'none'
-        assert args.tune is not True
+        assert self.supports_tuning or args.tune is not True
 
     def weights_hint(self):
         """Context manager that explains how to obtain the weights if loading fails."""

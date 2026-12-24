@@ -18,7 +18,7 @@
             ],
             "max_interaction_level": [
                 "int",
-                1,
+                0,
                 11
             ]
         },

@@ -7,7 +7,8 @@ import numpy as np
 import TALENT
 
 
-BASELINES = ("DecisionTree", "AdaBoost", "HistGradientBoosting", "ElasticNet", "LDA", "figs")
+BASELINES = ("DecisionTree", "AdaBoost", "HistGradientBoosting", "ElasticNet", "LDA", "figs", "scorecard", "ngboost")
+OPTIONAL = {"figs": "imodels", "scorecard": "optbinning", "ngboost": "ngboost"}
 
 
 def make_data(task):
@@ -30,11 +31,12 @@ def make_data(task):
 class ClassicalBaselineTests(unittest.TestCase):
     def test_predictions(self):
         for name in BASELINES:
-            if name == "figs" and importlib.util.find_spec("imodels") is None:
+            if name in OPTIONAL and importlib.util.find_spec(OPTIONAL[name]) is None:
                 continue
             spec = TALENT.get_method_spec(name)
             tasks = ["regression"] if spec.supports_regression else []
-            tasks += ["binclass", "multiclass"] if spec.supports_classification else []
+            tasks += ["binclass"] if spec.supports_classification else []
+            tasks += ["multiclass"] if spec.supports_classification and name != "scorecard" else []
             for task in tasks:
                 with self.subTest(name=name, task=task), tempfile.TemporaryDirectory() as path:
                     train_val, test, info = make_data(task)

@@ -1,6 +1,18 @@
 {
     "chimeraboost": {
         "model": {
+            "n_estimators": [
+                "categorical",
+                [
+                    10000
+                ]
+            ],
+            "early_stopping": [
+                "categorical",
+                [
+                    true
+                ]
+            ],
             "learning_rate": [
                 "loguniform",
                 0.03,

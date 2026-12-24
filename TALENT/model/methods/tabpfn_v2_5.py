@@ -1,8 +1,8 @@
 """TabPFN v2.5 method.
 
 TabPFN v2.5 (PriorLabs, November 2025) is the intermediate release between
-v2 (Nature 2025) and v3 (2026). Prior Labs lists up to 100,000 training rows
-for the local release.
+v2 (Nature 2025) and v3 (2026). The model card recommends at most 50,000
+training rows.
 
 Like v3, v2.5 is distributed through the upstream `tabpfn>=8.0.0`
 package. The wrapper shares its implementation with the v3 wrapper and only

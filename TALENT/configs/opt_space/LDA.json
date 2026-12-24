@@ -8,8 +8,9 @@
                 ]
             ],
             "shrinkage": [
-                "uniform",
+                "?loguniform",
                 0.0,
+                0.0001,
                 1.0
             ]
         },

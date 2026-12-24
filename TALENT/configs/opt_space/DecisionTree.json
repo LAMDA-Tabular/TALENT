@@ -4,17 +4,12 @@
             "max_depth": [
                 "int",
                 2,
-                12
-            ],
-            "min_samples_split": [
-                "int",
-                2,
-                50
+                20
             ],
             "min_samples_leaf": [
                 "int",
                 1,
-                50
+                100
             ],
             "ccp_alpha": [
                 "?loguniform",

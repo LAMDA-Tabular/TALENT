@@ -25,6 +25,7 @@ Available Methods
 - :doc:`CatBoost <classical_model/catboost>`: Gradient boosting with categorical features support
 - :doc:`AdaBoost <classical_model/adaboost>`: Boosting that reweights the training rows
 - :doc:`HistGradientBoosting <classical_model/histgradientboosting>`: scikit-learn's histogram-based gradient boosting
+- :doc:`NGBoost <classical_model/ngboost>`: Natural gradient boosting of a full predictive distribution
 - :doc:`ChimeraBoost <classical_model/chimeraboost>`: Gradient boosting with oblivious trees and ordered target statistics
 
 **Glass-Box Methods:**
@@ -32,6 +33,7 @@ Available Methods
 - :doc:`EBM <classical_model/ebm>`: Explainable Boosting Machine with pairwise interactions
 - :doc:`APLR <classical_model/aplr>`: Boosted sum of piecewise linear terms
 - :doc:`FIGS <classical_model/figs>`: Sum of a few shallow trees
+- :doc:`Scorecard <classical_model/scorecard>`: Linear model on optimally binned features, reported as points
 
 **Linear Methods:**
 

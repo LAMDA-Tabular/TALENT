@@ -10,6 +10,11 @@
                 "loguniform",
                 0.01,
                 2.0
+            ],
+            "max_depth": [
+                "int",
+                1,
+                5
             ]
         },
         "fit": {}

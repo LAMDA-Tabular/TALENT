@@ -20,10 +20,12 @@ Available Methods
 - CatBoost
 - AdaBoost
 - HistGradientBoosting
+- NGBoost
 - ChimeraBoost
 - EBM
 - APLR
 - FIGS
+- Scorecard (no multiclass support)
 
 **Classification Only Methods:**
 - Logistic Regression
@@ -80,10 +82,12 @@ This section contains documentation for all classical machine learning methods i
    catboost
    adaboost
    histgradientboosting
+   ngboost
    chimeraboost
    ebm
    aplr
    figs
+   scorecard
    decisiontree
    randomforest
    extratrees

@@ -11,11 +11,10 @@
                 1,
                 15
             ],
-            "min_impurity_decrease": [
-                "?loguniform",
-                0.0,
-                1e-06,
-                0.01
+            "max_depth": [
+                "int",
+                1,
+                6
             ]
         },
         "fit": {}

@@ -8,7 +8,13 @@ class AdaBoostMethod(KnnMethod):
         if model_config is None:
             model_config = self.args.config['model']
         from sklearn.ensemble import AdaBoostClassifier, AdaBoostRegressor
+        from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
+        options = dict(model_config)
+        if 'max_depth' in options:
+            # Depth of the base trees
+            tree = DecisionTreeRegressor if self.is_regression else DecisionTreeClassifier
+            options['estimator'] = tree(max_depth=options.pop('max_depth'))
         if self.is_regression:
-            self.model = AdaBoostRegressor(**model_config,random_state=self.args.seed)
+            self.model = AdaBoostRegressor(**options,random_state=self.args.seed)
         else:
-            self.model = AdaBoostClassifier(**model_config,random_state=self.args.seed)
+            self.model = AdaBoostClassifier(**options,random_state=self.args.seed)
