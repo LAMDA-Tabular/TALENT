@@ -1,6 +1,12 @@
 {
     "ExtraTrees": {
         "model": {
+            "max_depth": [
+                "categorical",
+                [
+                    12
+                ]
+            ],
             "min_samples_split": [
                 "int",
                 2,
