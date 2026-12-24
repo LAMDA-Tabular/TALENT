@@ -1,0 +1,9 @@
+{
+    "tabh2o": {
+        "model": {},
+        "training": {},
+        "general": {
+            "n_estimators": 8
+        }
+    }
+}

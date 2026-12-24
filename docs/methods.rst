@@ -63,10 +63,22 @@ TALENT offers the following deep learning models, specifically designed to enhan
 51. `LimiX-2 <https://github.com/limix-ldm-ai/LimiX>`__: The 400M-parameter successor of LimiX (StableAI, Sep 2026) for classification (2-10 classes) and regression; weights under the StableAI LimiX Non-Commercial License. Requires Python >= 3.12 and ``pip install git+https://github.com/limix-ldm-ai/LimiX.git``.
 52. `Lattice <https://github.com/hachure-ai/Lattice>`__: Pretrained in-context classification and regression on CPU or CUDA. Use ``lattice`` for the ~38M model and ``lattice_tiny`` for the ~10M model. Both default to eight ensemble members.
 53. `TabAbax <https://arxiv.org/abs/2611.00562>`__: A pretrained tabular foundation model for local classification and regression. Use ``tababax`` with the optional TabAbax backend and task-specific checkpoints.
+54. `TabPOINT <https://github.com/rgklab/tabpoint>`__: An in-context model from the University of Toronto with one checkpoint for classification and regression. Use ``tabpoint`` after requesting access to the gated weights.
+55. `LightPFN 2 <https://github.com/GioOtto/LightPFN>`__: A compact in-context model for classification and regression, designed for large training tables. Use ``lightpfn``.
+56. `TabPFN-2.6 <https://huggingface.co/Prior-Labs/tabpfn_2_6>`__: TabPFN v2.6 (PriorLabs, 2026), the release between v2.5 and v3. Use ``tabpfn_v2_6``. Requires ``pip install -U 'tabpfn>=8.0.0'``.
+57. `TabSil 1.5 <https://github.com/Aiden-Jeon/tabsil>`__: An in-context model with one checkpoint for classification (up to 160 classes) and regression. Use ``tabsil``.
+58. `TabH2O <https://huggingface.co/h2oai/tabh2o-v1.1>`__: H2O.ai's tabular foundation model, with one checkpoint for classification and regression. Use ``tabh2o``.
+59. `RefineICL-2 <https://huggingface.co/inclusionAI/LingSante-Pulse-RefineICL-2>`__: An in-context model for classification and regression with an optional thinking stage. Use ``refineicl_v2``.
+60. `FirePFN <https://arxiv.org/abs/2612.05628>`__: An in-context classifier with kernels written in Triton. Use ``firepfn`` on a CUDA GPU.
+61. `FTFM <https://github.com/machinelearningnuremberg/ftfm-official>`__: A tabular foundation model for classification. Use ``ftfm``.
+62. `TabDPT-Turbo <https://openreview.net/pdf?id=Y00pwFyrHR>`__: The 1.2 release of TabDPT, which shares one subsampled context across all queries. Use ``tabdpt_turbo``.
+63. `TabSwift <https://github.com/LAMDA-Tabular/TabSwift>`__: A tabular foundation model from LAMDA (ICML 2026) with one checkpoint for classification and regression. The code is bundled. Use ``tabswift``.
+64. `iLTM <https://arxiv.org/abs/2511.15941>`__: A pretrained hypernetwork combined with tree embeddings and retrieval, fine-tuned on each dataset. Use ``iltm``.
+65. `TabPack <https://arxiv.org/abs/2607.05380>`__: Trains many MLPs with sampled hyperparameters in parallel and combines them in a greedy ensemble. Use ``tabpack``. Requires ``pip install "tabpackage[sklearn]==0.0.2.dev0"``.
 
-Release-specific method IDs include ``limix_v2_1016`` and ``tabdpt_v1_3``.
-For Inpriora, Seldon, Seldon-mini and TabAbax use ``inpriora``, ``seldon``,
-``seldon_mini`` and ``tababax``. These methods support classification and regression. See
+Release-specific method IDs include ``limix_v2_1016``, ``tabdpt_turbo`` and ``tabdpt_v1_3``.
+For Inpriora, Seldon, Seldon-mini, TabAbax, TabPOINT and LightPFN 2 use ``inpriora``,
+``seldon``, ``seldon_mini``, ``tababax``, ``tabpoint`` and ``lightpfn``. These methods support classification and regression. See
 :doc:`dependencies` for the corresponding packages and weight access.
 
 ==========================
@@ -88,3 +100,7 @@ TALENT integrates the following classical machine learning methods, which serve 
 11. **XGBoost**: An advanced gradient boosting algorithm that is particularly effective for structured/tabular data and provides robust performance in competition settings.
 12. `RFM <https://www.science.org/doi/10.1126/science.adi5639>`_: A non-deep, backpropagation-free feature learning algorithm that iteratively applies AGOP to a kernel machine to adaptively learn task-specific features.
 13. `xRFM <https://arxiv.org/abs/2508.10053>`_: Combines RFMs with an adaptive tree structure, enabling it to learn features local to data subsets and scale log-linearly with the number of samples.
+14. `Extra Trees <https://doi.org/10.1007/s10994-006-6226-1>`__: An ensemble of trees grown with randomly drawn split thresholds. Use ``ExtraTrees``.
+15. `EBM <https://github.com/interpretml/interpret>`__: The Explainable Boosting Machine, an additive glass-box model with pairwise interactions. Use ``ebm``. Requires ``pip install "interpret>=0.7"``.
+16. `APLR <https://github.com/ottenbreit-data-science/aplr>`__: Automatic Piecewise Linear Regression, a boosted sum of piecewise linear terms that stays interpretable at low interaction levels. Use ``aplr``. Requires ``pip install "aplr>=10.26.0"``.
+17. `ChimeraBoost <https://github.com/bbstats/chimeraboost>`__: Gradient boosting with oblivious trees and ordered target statistics for categorical features. Use ``chimeraboost``. Requires ``pip install "chimeraboost>=0.30.0"``.

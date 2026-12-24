@@ -14,8 +14,12 @@ Available Methods
 - XGBoost
 - K-Nearest Neighbors (KNN)
 - Random Forest
+- Extra Trees
 - LightGBM
 - CatBoost
+- ChimeraBoost
+- EBM
+- APLR
 
 **Classification Only Methods:**
 - Logistic Regression
@@ -68,7 +72,11 @@ This section contains documentation for all classical machine learning methods i
    knn
    logreg
    catboost
+   chimeraboost
+   ebm
+   aplr
    randomforest
+   extratrees
    lightgbm
    naivebayes
    ncm

@@ -1,0 +1,10 @@
+{
+    "tabpfn_v2_6": {
+        "model": {},
+        "training": {},
+        "general": {
+            "ignore_pretraining_limits": true,
+            "n_estimators": 8
+        }
+    }
+}

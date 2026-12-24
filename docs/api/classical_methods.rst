@@ -18,9 +18,16 @@ Available Methods
 **Tree-Based Methods:**
 
 - :doc:`Random Forest <classical_model/randomforest>`: Ensemble learning method using multiple decision trees
+- :doc:`Extra Trees <classical_model/extratrees>`: Ensemble of trees with randomly drawn split thresholds
 - :doc:`XGBoost <classical_model/xgboost>`: Gradient boosting framework with optimized implementation
 - :doc:`LightGBM <classical_model/lightgbm>`: Light gradient boosting machine with high efficiency
 - :doc:`CatBoost <classical_model/catboost>`: Gradient boosting with categorical features support
+- :doc:`ChimeraBoost <classical_model/chimeraboost>`: Gradient boosting with oblivious trees and ordered target statistics
+
+**Additive Glass-Box Methods:**
+
+- :doc:`EBM <classical_model/ebm>`: Explainable Boosting Machine with pairwise interactions
+- :doc:`APLR <classical_model/aplr>`: Boosted sum of piecewise linear terms
 
 **Linear Methods:**
 

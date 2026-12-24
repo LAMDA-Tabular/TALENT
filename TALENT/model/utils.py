@@ -733,7 +733,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
         elif args.model_type == 'catboost' and device.type == 'cuda':
             config['fit']["logging_level"] = "Silent"
 
-        elif args.model_type == 'RandomForest':
+        elif args.model_type in ['RandomForest', 'ExtraTrees']:
             config['model']['max_depth'] = 12
 
         if args.model_type in ['resnet']:

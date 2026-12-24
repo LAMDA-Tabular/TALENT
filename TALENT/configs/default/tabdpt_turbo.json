@@ -1,0 +1,14 @@
+{
+    "tabdpt_turbo": {
+        "model": {},
+        "training": {},
+        "general": {
+            "n_estimators": 8,
+            "context_size": null,
+            "temperature": 0.8,
+            "permute_classes": true,
+            "context_reduction": "subsample",
+            "compile": false
+        }
+    }
+}

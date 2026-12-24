@@ -1,0 +1,9 @@
+{
+    "chimeraboost": {
+        "model": {
+            "n_estimators": 10000,
+            "early_stopping": true
+        },
+        "fit": {}
+    }
+}

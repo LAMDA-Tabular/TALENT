@@ -108,6 +108,10 @@ class SklearnFoundationMethod(Method):
             return self.model.predict(X)
         return self.model.predict_proba(X)
 
+    def _features(self, part):
+        """Numerical columns followed by the encoded categorical columns of ``part``."""
+        return np.concatenate([F[part] for F in (self.N, self.C) if F is not None], axis=1)
+
     def _as_categorical_frame(self, X):
         """Return ``X`` as a DataFrame whose categorical columns (``self.cat_indices``)
         have pandas ``category`` dtype, for estimators that detect categorical
