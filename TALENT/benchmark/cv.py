@@ -214,12 +214,15 @@ def cross_validate(method, row_ids, N, C, y, info, *, cv=5, split_seed=0, val_fr
         raise ValueError("provide one target per row ID")
     classes = _task_classes(info.get("task_type"), labels)
     classification = classes is not None
+    # Include the effective policy in the resume identity. Requesting inner
+    # threshold folds is itself an explicit opt-in.
+    options.setdefault("tune_threshold", threshold_cv is not None)
     if threshold_cv is not None:
         from TALENT.model.lib.threshold import resolve_threshold_metric
 
         _fold_count(threshold_cv, "threshold_cv")
         if (info["task_type"] != "binclass" or spec.output_type == OutputType.CLASS_LABELS
-                or not options.get("tune_threshold", True) or options.get("decision_threshold") is not None):
+                or not options["tune_threshold"] or options.get("decision_threshold") is not None):
             raise ValueError("threshold_cv requires binary probability predictions and threshold tuning")
         resolve_threshold_metric(options.get("threshold_metric", "f1"))
 
