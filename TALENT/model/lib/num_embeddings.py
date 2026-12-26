@@ -398,22 +398,26 @@ class _UnaryEncodingImpl(nn.Module):
                 f'The input must have at least two dimensions, however: {x.ndim=}'
             )
 
-        # Compute which bin each value falls into
-        x = (x[..., None] - self.edges).sign().cumsum(dim=-1)
-
-        # Ensure values are within [0, 1] range for unary encoding
-        x = x.clamp(0, 1)
-
-        return x
+        bits = x[..., None] >= self.edges
+        if 1 in self._bin_counts:
+            # With one bin the only left edge is the training minimum.
+            # Keep the original strict comparison to avoid a constant bit.
+            single_bin = self.mask.sum(dim=-1) == 1
+            bits[..., 0] = torch.where(single_bin, x > self.edges[:, 0], bits[..., 0])
+        return bits.to(x.dtype)
 
 
 class UnaryEncoding(nn.Module):
     """Unary encoding.
 
+    Each bit indicates whether the value has reached the corresponding left
+    bin edge. For a feature with just one bin, the bit is set only for values
+    strictly above the training minimum.
+
     **Shape**
 
     - Input: ``(*, n_features)``
-    - Output: ``(*, n_features, total_n_bins)``,
+    - Output: ``(*, total_n_bins)``,
       where ``total_n_bins`` is the total number of bins for all features:
       ``total_n_bins = sum(len(b) - 1 for b in bins)``.
     """
