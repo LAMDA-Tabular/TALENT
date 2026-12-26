@@ -211,7 +211,9 @@ class MultiheadAttention(torch.nn.Module):
             else:
                 kv = torch.einsum("... s, j h d s -> ... j h d", x_kv, self.kv_proj_weight)
                 
-        if attn_mask is None and HAVE_FLASH_ATTN:
+        projected = qkv if qkv is not None else q
+        if (attn_mask is None and HAVE_FLASH_ATTN and projected.is_cuda
+                and projected.dtype in (torch.float16, torch.bfloat16)):
             atten_out = self.compute_attention_by_flashattn(qkv, q, kv)
         else:
             atten_out = self.compute_attention_by_torch(qkv, q, kv, attn_mask)
@@ -442,7 +444,7 @@ class EncoderBaseLayer(nn.Module):
                     x = sublayer(x)
                     if isinstance(x, tuple):
                         x = x[0]
-                x = x + residual
+            x = x + residual
         return x,feature_attenion,sample_attention
                 
 class LayerStack(nn.Module):

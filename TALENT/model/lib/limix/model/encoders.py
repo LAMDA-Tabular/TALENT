@@ -139,7 +139,7 @@ class MLPEncoder(nn.Module):
         x = torch.cat(x, dim=-1) # type: ignore
         if self.nan_to_zero:
             x = torch.nan_to_num(x, nan=0.0)
-        input[self.out_key] = x
+        input[self.out_key] = self.layer(x)
         return input
 
 

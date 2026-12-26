@@ -345,7 +345,8 @@ class LimiXPredictor:
                 outputs.append(output)
             else:
                 self.model.to(self.device)
-                with(torch.autocast(device_type='cuda', enabled=self.mix_precision), torch.inference_mode()):
+                with (torch.autocast(device_type='cuda', enabled=self.mix_precision and torch.device(self.device).type == 'cuda'),
+                      torch.inference_mode()):
                     x_=x_.unsqueeze(0)
                     y_ = y_.unsqueeze(0)
                     output=self.model(x=x_, y=y_, eval_pos=y_.shape[1], task_type='cls')
@@ -497,7 +498,7 @@ class LimiXPredictor:
                     feature_attention_score, sample_attention_score = step.inference(X_train=x_[:len(y_train)],
                                                                                      y_train=y_train,
                                                                                      X_test=x_[len(y_train):],
-                                                                                     cat_ix=categorical_idx_,task_type="reg")
+                                                                                     task_type="reg")
                     
                 elif isinstance(step, SubSampleData):
                     step.fit(torch.from_numpy(x_[:len(y_train)]), torch.from_numpy(y_train),
@@ -534,7 +535,8 @@ class LimiXPredictor:
                 outputs.append(output)
             else:
                 self.model.to(self.device)
-                with(torch.autocast(device_type='cuda', enabled=self.mix_precision), torch.inference_mode()):
+                with (torch.autocast(device_type='cuda', enabled=self.mix_precision and torch.device(self.device).type == 'cuda'),
+                      torch.inference_mode()):
                     x_=x_.unsqueeze(0)
                     y_ = y_.unsqueeze(0)
 
@@ -548,7 +550,7 @@ class LimiXPredictor:
                     output = output['reg_output']
 
                 output = output if isinstance(output, dict) else output.squeeze(0)
-            outputs.append(output)
+                outputs.append(output)
             
         output = torch.stack(outputs).squeeze(2).mean(dim=0)
         mask_prediction = np.stack(mask_predictions).mean(axis=0) if mask_predictions != [] else None

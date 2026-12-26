@@ -61,7 +61,7 @@ class HyperparamCallback(Callback):
     def on_before_backward(self, trainer: "pl.Trainer", pl_module: "pl.LightningModule", loss: Tensor) -> None:
         reg_terms = self.hp_manager.reg_terms
         if len(reg_terms) > 0:
-            pl_module.loss += sum(reg_terms)
+            loss.add_(sum(reg_terms))
 
 
 class L1L2RegCallback(Callback):
