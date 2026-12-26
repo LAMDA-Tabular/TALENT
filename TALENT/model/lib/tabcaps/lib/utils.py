@@ -73,7 +73,7 @@ class PredictDataset(Dataset):
         The input matrix
     """
 
-    def __init__(self, x, y):
+    def __init__(self, x, y=None):
         self.x = x
         self.y = y
     def __len__(self):
@@ -81,6 +81,8 @@ class PredictDataset(Dataset):
 
     def __getitem__(self, index):
         x = self.x[index]
+        if self.y is None:
+            return x
         y = self.y[index]
         return (x, y)
 

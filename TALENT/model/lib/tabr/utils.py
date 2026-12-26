@@ -94,7 +94,7 @@ class ResNet(nn.Module):
             x = x + block(x)
         x = self.preoutput(x)
         if self.output is not None:
-            x = x + self.output(x)
+            x = self.output(x)
         return x
 
 
@@ -341,6 +341,7 @@ _CUSTOM_MODULES = {
         LREmbeddings,
         PLREmbeddings,
         MLP,
+        ResNet,
         PBLDEmbeddings,
     ]
 }

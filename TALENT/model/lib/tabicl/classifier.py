@@ -456,7 +456,7 @@ class TabICLClassifier(ClassifierMixin, BaseEstimator):
         """
 
         batch_size = self.batch_size or Xs.shape[0]
-        n_batches = np.ceil(Xs.shape[0] / batch_size)
+        n_batches = int(np.ceil(Xs.shape[0] / batch_size))
         Xs = np.array_split(Xs, n_batches)
         ys = np.array_split(ys, n_batches)
         if shuffle_patterns is None:

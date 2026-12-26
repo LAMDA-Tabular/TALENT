@@ -572,7 +572,7 @@ class FullSupportBarDistribution(BarDistribution):
 
     def pdf(self, logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
         """Probability density function at y."""
-        return torch.exp(self.forward(logits, y))
+        return torch.exp(-self.forward(logits, y))
 
     def sample(self, logits: torch.Tensor, t: float = 1.0) -> torch.Tensor:
         """Samples values from the distribution.
@@ -620,7 +620,7 @@ class FullSupportBarDistribution(BarDistribution):
         )
         bucket_mean_of_square[-1] = (
             side_normals[1].variance
-            + (side_normals[1].variance + self.borders[-2]).square()
+            + (side_normals[1].mean + self.borders[-2]).square()
         )
         p = torch.softmax(logits, -1)
         return p @ bucket_mean_of_square

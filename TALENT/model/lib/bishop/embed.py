@@ -25,8 +25,8 @@ class NumEmb(torch.nn.Module):
     self.n_num = n_num
     self.n_bins = emb_dim
 
-    self.bins = torch.linspace(0, 1, steps=emb_dim+1)
-    self.quantiles = torch.zeros((n_num, emb_dim+1))
+    self.register_buffer("bins", torch.linspace(0, 1, steps=emb_dim+1), persistent=False)
+    self.register_buffer("quantiles", torch.zeros((n_num, emb_dim+1)), persistent=False)
   
 
   def get_bins(self, data, identifier='num'):
@@ -39,7 +39,7 @@ class NumEmb(torch.nn.Module):
       raise TypeError('Input should be DataLoader or torch tensor')
 
     for i in range(self.n_num):
-      self.quantiles[i] = torch.quantile(num_data[:, i], self.bins).to(num_data.device)
+      self.quantiles[i] = torch.quantile(num_data[:, i], self.bins.to(num_data))
 
   def forward(self, x):
     batch_size, n_num = x.shape
@@ -80,7 +80,9 @@ class FullEmbDropout(torch.nn.Module):
     self.dropout=dropout
 
   def forward(self, X: torch.Tensor) -> torch.Tensor:
-    dist = torch.bernoulli(torch.ones(X.size(1), 1) * (1 - self.dropout)).to(X.device)
+    if not self.training or not self.dropout:
+      return X
+    dist = torch.bernoulli(X.new_full((X.size(1), 1), 1 - self.dropout))
     mask = dist.expand_as(X) / (1 - self.dropout)
     return mask * X
         
@@ -188,7 +190,8 @@ class CatEmb(torch.nn.Module):
 
   def forward(self, x):
     _, n_cat = x.shape
-    x = torch.cat([self.embeddings[i](x[:, i]) for i in range(n_cat)], dim=1)
+    columns = [self.embeddings[i](x[:, i]) for i in range(n_cat)]
+    x = torch.cat(columns, dim=1) if self.share else torch.stack(columns, dim=1)
     if not self.share and self.embedding_dropout is not None:
       x = self.embedding_dropout(x)
     return x

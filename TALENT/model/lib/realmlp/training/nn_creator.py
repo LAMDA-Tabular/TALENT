@@ -99,7 +99,7 @@ class NNCreator:
                         self.hp_manager.get_more_info_dict()['feature_importances'] = \
                             self.config['feature_importances'][model_idx]
                     if 'fixed_weight' in self.config:
-                        self.hp_manager.get_more_info_dict()['fixed_weight'] = \
+                        self.hp_manager.get_more_info_dict()['fixed_weights'] = \
                             self.config['fixed_weight'][model_idx]
                     train_ds = ds.get_sub_dataset(split_idxs.train_idxs[sub_idx, :])
                     # still call it 'trainval_ds'

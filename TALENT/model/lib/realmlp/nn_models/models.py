@@ -54,7 +54,7 @@ class BlockFactory(FitterFactory):
                 fitters.append(NoiseFitter(**self.config))
             elif layer_str in ['r', 'res', 'residual']:
                 out_tensor_infos = SequentialFitter(fitters).forward_tensor_infos(tensor_infos)
-                if np.equal(tensor_infos['X_cont'].get_feat_shape(), out_tensor_infos['X_cont'].get_feat_shape()):
+                if np.array_equal(tensor_infos['x_cont'].get_feat_shape(), out_tensor_infos['x_cont'].get_feat_shape()):
                     # can use residual connection
                     fitters = [ResidualFitter(SequentialFitter(fitters))]
             else:

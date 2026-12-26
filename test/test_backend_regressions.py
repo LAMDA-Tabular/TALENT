@@ -1,0 +1,96 @@
+"""Numerical and device checks for vendored model backends."""
+
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import numpy as np
+import torch
+
+
+class BackendTests(unittest.TestCase):
+    def test_tabpfn_pdf_and_second_moment(self):
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model.bar_distribution import FullSupportBarDistribution
+
+        model = FullSupportBarDistribution(torch.tensor([-2., 0., 2., 4.]))
+        logits = torch.tensor([[0., 0., 0.]])
+        torch.testing.assert_close(model.pdf(logits, torch.tensor([1.])), torch.tensor([1 / 6]))
+        right = torch.tensor([[-torch.inf, -torch.inf, 0.]])
+        normal = model.halfnormal_with_p_weight_before(torch.tensor(2.))
+        expected = normal.variance + (normal.mean + 2).square()
+        torch.testing.assert_close(model.mean_of_square(right).reshape(()), expected.reshape(()))
+
+    def test_tabpfn_zero_features_and_nondefault_device(self):
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model.encoders import VariableNumFeaturesEncoderStep
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model.memory import MemoryUsageEstimator
+
+        step = VariableNumFeaturesEncoderStep(num_features=2)
+        (encoded,) = step._transform(torch.empty(3, 5, 0))
+        torch.testing.assert_close(encoded, torch.zeros(3, 5, 2))
+        device = torch.device("cuda:1")
+        with patch("torch.cuda.get_device_properties", return_value=SimpleNamespace(total_memory=64)) as props, \
+                patch("torch.cuda.memory_allocated", return_value=16) as allocated:
+            free = MemoryUsageEstimator.get_max_free_memory(device, unit="b", default_gb_cpu_if_failed_to_calculate=1)
+        self.assertEqual(free, 48)
+        props.assert_called_once_with(device)
+        allocated.assert_called_once_with(device)
+
+    def test_limix_never_supplies_query_targets_and_keeps_caller_labels(self):
+        from TALENT.model.lib.limix.model.transformer import FeaturesTransformer
+
+        capture = Mock(return_value=torch.zeros(2, 4, 3))
+        obj = SimpleNamespace(
+            features_per_group=3, x_preprocess=lambda x: x, process_4_x=lambda x: x,
+            encoder_x=lambda x: x, mixed_y_embedding=capture, add_embeddings=lambda x: x,
+            calculate_sample_attention=True, transformer_encoder=lambda x, **kw: x,
+        )
+        y = torch.arange(8.).reshape(2, 4)
+        original = y.clone()
+        out = FeaturesTransformer.forward(obj, torch.zeros(2, 4, 4), y, eval_pos=1)
+        self.assertEqual(out.shape, (2, 4, 3, 3))
+        passed = capture.call_args.args[0]["data"].squeeze(-1)
+        torch.testing.assert_close(passed[:, :1], original[:, :1])
+        self.assertTrue(passed[:, 1:].isnan().all())
+        torch.testing.assert_close(y, original)
+
+    def test_limix_cpu_dispatch_and_encoder_projection(self):
+        from TALENT.model.lib.limix.model import layer
+        from TALENT.model.lib.limix.model.encoders import MLPEncoder
+
+        net = layer.MultiheadAttention(4, 2)
+        x = torch.zeros(2, 1, 3, 4)
+        with patch.object(layer, "HAVE_FLASH_ATTN", True), patch.object(
+            net, "compute_attention_by_flashattn", side_effect=AssertionError("CUDA-only path")
+        ):
+            self.assertEqual(net(x)[0].shape, x.shape)
+        projected = MLPEncoder(4, 6)({"data": x[:, 0], "nan_encoding": x[:, 0]})
+        self.assertEqual(projected["data"].shape, (2, 3, 6))
+
+    def test_realmlp_applies_each_weight_decay_factor_once(self):
+        from TALENT.model.lib.realmlp.optim.optimizers import OptimizerBase
+
+        weight = torch.nn.Parameter(torch.ones(1))
+        weight.hyper_factors = {"lr": 2., "wd": 3.}
+        weight.context = SimpleNamespace(scope=None)
+        hp = SimpleNamespace(register_hyper=lambda *args, default: lambda: default)
+        opt = torch.optim.SGD([weight], lr=.1)
+        wrapper = OptimizerBase(opt, [("lr", "lr", .1), ("wd", None, .01)], hp)
+        wrapper.step()
+        torch.testing.assert_close(weight.detach(), torch.tensor([1. - (.1 * 2) * (.01 * 3)]))
+
+    def test_dnnr_scaling_gradient_matches_finite_differences(self):
+        from TALENT.model.lib.dnnr.dnnr import LearnedScaling
+
+        estimator = LearnedScaling()
+        x = np.array([[1., 1.], [1., 2.], [0., 2.], [-1., 3.], [3., 1.]])
+        y = np.array([3., 2., 4., 1., 5.])
+        scales = np.array([[1., 2.]])
+
+        def loss_and_gradient(s):
+            return estimator._get_gradient(s, x, y, np.zeros(2), np.array([1.]))
+
+        _, actual = loss_and_gradient(scales)
+        eps = 1e-5
+        expected = [(loss_and_gradient(scales + eps * v)[0] - loss_and_gradient(scales - eps * v)[0]) / (2 * eps)
+                    for v in np.eye(2)]
+        np.testing.assert_allclose(actual, np.ravel(expected), atol=1e-5)

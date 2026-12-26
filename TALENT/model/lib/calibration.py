@@ -82,6 +82,13 @@ def expected_calibration_error(
     y_proba = _ensure_proba_array(y_proba)
     y_true = np.asarray(y_true).astype(int).ravel()
 
+    if isinstance(n_bins, (bool, np.bool_)) or not isinstance(n_bins, (int, np.integer)) or n_bins < 1:
+        raise ValueError("n_bins must be a positive integer")
+    if y_proba.ndim != 2 or not y_true.size or len(y_proba) != len(y_true):
+        raise ValueError("Expected one probability vector per label and at least one label")
+    if (not np.isfinite(y_proba).all() or (y_proba < 0).any() or (y_proba > 1).any()
+            or not np.allclose(y_proba.sum(axis=1), 1.0, atol=1e-6)):
+        raise ValueError("Class probabilities must be finite, lie in [0, 1] and sum to one")
     confidences = np.max(y_proba, axis=1)
     predictions = np.argmax(y_proba, axis=1)
     accuracies = (predictions == y_true).astype(float)

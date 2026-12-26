@@ -3,8 +3,6 @@ import matplotlib.pyplot as plt
 import random
 import numpy as np
 
-random.seed(42)
-np.random.seed(42)
 
 names_dict = {
     "dummy": "Dummy",
@@ -95,10 +93,8 @@ def calculate_elo_scores_with_missing_values(df, k_factor=32, initial_elo=1500):
         performances = row
         
         # Compare each pair of methods
-        for method_a in methods:
-            for method_b in methods:
-                if method_a == method_b:
-                    continue
+        for i, method_a in enumerate(methods):
+            for method_b in methods[i + 1:]:
 
                 rating_a = elo_scores[method_a]
                 rating_b = elo_scores[method_b]
@@ -173,12 +169,8 @@ def plot_elo_scores(elo_scores, path='pics/elo_scores.pdf'):
     # Plotting
     plt.figure(figsize=(10, 8))
     plt.xlim(min(scores) - 50, max(scores) + 100)  # Set x-axis limit slightly above the maximum score
-    colors = []
-    for model in methods:
-        for key, value in method_types.items():
-            if model in value:
-                colors.append(colors_type[key])
-                break
+    palette = {method: colors_type[key] for key, group in method_types.items() for method in group}
+    colors = [palette.get(method, "#808080") for method in methods]
 
     plt.barh(methods, scores, color=colors, edgecolor='black', alpha=0.5)
     plt.xlabel('ELO Score', fontsize=18)
@@ -192,37 +184,37 @@ def plot_elo_scores(elo_scores, path='pics/elo_scores.pdf'):
     plt.savefig(path)
 
 
-# Example usage
-# Assume `df` is your DataFrame where rows are datasets and columns are methods.
-# Example DataFrame to demonstrate
-df_bin = pd.read_excel('acc_bin.xlsx')
-df_bin = df_bin.rename(columns=names_dict)
-df_bin = df_bin[df_bin.columns[1:]]
-df_multi = pd.read_excel('acc_multi.xlsx')
-df_multi = df_multi.rename(columns=names_dict)
-df_multi = df_multi[df_multi.columns[1:]]
-df_reg = pd.read_excel('rmse.xlsx')
-df_reg = df_reg.rename(columns=names_dict)
-df_reg = df_reg[df_reg.columns[1:]]
-df_reg = df_reg.applymap(lambda x: -x if isinstance(x, float) else x)
+if __name__ == "__main__":
+    random.seed(42)
+    np.random.seed(42)
+    df_bin = pd.read_excel('acc_bin.xlsx')
+    df_bin = df_bin.rename(columns=names_dict)
+    df_bin = df_bin[df_bin.columns[1:]]
+    df_multi = pd.read_excel('acc_multi.xlsx')
+    df_multi = df_multi.rename(columns=names_dict)
+    df_multi = df_multi[df_multi.columns[1:]]
+    df_reg = pd.read_excel('rmse.xlsx')
+    df_reg = df_reg.rename(columns=names_dict)
+    df_reg = df_reg[df_reg.columns[1:]]
+    df_reg = -df_reg
 
-df_all = pd.read_excel('merged_result.xlsx')
-df_all = df_all.rename(columns=names_dict)
-df_all = df_all[df_all.columns[1:]]
+    df_all = pd.read_excel('merged_result.xlsx')
+    df_all = df_all.rename(columns=names_dict)
+    df_all = df_all[df_all.columns[1:]]
 
-# Calculate ELO scores
-elo_scores = calculate_average_elo_scores(df_bin)
-print("Final ELO Scores:", elo_scores)
-plot_elo_scores(elo_scores, path='elo_bin.pdf')
+    # Calculate ELO scores
+    elo_scores = calculate_average_elo_scores(df_bin)
+    print("Final ELO Scores:", elo_scores)
+    plot_elo_scores(elo_scores, path='elo_bin.pdf')
 
-elo_scores = calculate_average_elo_scores(df_multi)
-print("Final ELO Scores:", elo_scores)
-plot_elo_scores(elo_scores, path='elo_multi.pdf')
+    elo_scores = calculate_average_elo_scores(df_multi)
+    print("Final ELO Scores:", elo_scores)
+    plot_elo_scores(elo_scores, path='elo_multi.pdf')
 
-elo_scores = calculate_average_elo_scores(df_reg)
-print("Final ELO Scores:", elo_scores)
-plot_elo_scores(elo_scores, path='elo_reg.pdf')
+    elo_scores = calculate_average_elo_scores(df_reg)
+    print("Final ELO Scores:", elo_scores)
+    plot_elo_scores(elo_scores, path='elo_reg.pdf')
 
-elo_scores = calculate_average_elo_scores(df_all)
-print("Final ELO Scores:", elo_scores)
-plot_elo_scores(elo_scores, path='elo_all.pdf')
+    elo_scores = calculate_average_elo_scores(df_all)
+    print("Final ELO Scores:", elo_scores)
+    plot_elo_scores(elo_scores, path='elo_all.pdf')

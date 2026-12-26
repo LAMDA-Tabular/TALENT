@@ -28,7 +28,7 @@ class MLP(nn.Module):
                 for i, x in enumerate(d_layers)
             ]
         )
-        self.head = nn.Linear(d_layers[-1] if d_layers else d_in, d_out)
+        self.head = nn.Linear(d_layers[-1] if d_layers else self.d_in, d_out)
         self.num_embeddings = (
             None
             if num_embeddings is None

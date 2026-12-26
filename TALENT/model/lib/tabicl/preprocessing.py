@@ -749,7 +749,7 @@ class FeatureShuffler:
 
         # No shuffling
         if method == "none" or n_estimators == 1:
-            shuffle_patterns = [feature_indices]
+            return [feature_indices]
 
         # Generate permutations based on method
         if method == "shift":

@@ -187,7 +187,7 @@ class SafePowerTransformer(PowerTransformer):
         original_X: np.ndarray,
     ) -> np.ndarray:
         # Replace these features with the original features
-        if self.revert_indices_ and (self.revert_indices_) > 0:
+        if self.revert_indices_ is not None and len(self.revert_indices_):
             transformed_X[:, self.revert_indices_] = original_X[:, self.revert_indices_]
 
         return transformed_X

@@ -67,7 +67,7 @@ class Extractor(object):
         W_fc = W[..., 1]
         B_fc = B[..., 1]
 
-        return W_att, W_fc, B_att.squeeze(), B_fc.squeeze()
+        return W_att, W_fc, B_att.squeeze(-1), B_fc.squeeze(-1)
 
     def __call__(self, abslayer, input_dim, base_out_dim):
         (a, b, e, m, v, s, pw, pb) = self.get_parameter(abslayer)

@@ -9,6 +9,17 @@ Install from a source checkout to run the bundled examples.
    cd TALENT
    python -m pip install -e .
 
+Reproducing earlier runs
+------------------------
+
+Record the TALENT commit, backend versions, checkpoint identifier, data splits,
+seeds and fitted configuration. Use the same versions to replay a published
+run. Changes to preprocessing, training or probability calculations can affect
+predictions even with identical hyperparameters. For example, the bundled
+``tabpfn_v2`` regressor now interpolates probability within each interval
+relative to its left edge. Separately versioned TabPFN packages do not use
+this bundled implementation.
+
 Python API
 ----------
 

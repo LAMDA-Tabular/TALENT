@@ -32,7 +32,7 @@ class TabPTM(nn.Module):
             ]
         )
         self.dropout = dropout
-        self.head = nn.Linear(d_layers[-1] if d_layers else d_in, 1, dtype = torch.float64)
+        self.head = nn.Linear(d_layers[-1] if d_layers else d_in * d_in_repeat, 1, dtype = torch.float64)
         self.d_out = d_out
 
     def forward(self, x):

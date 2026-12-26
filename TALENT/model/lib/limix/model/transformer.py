@@ -112,9 +112,9 @@ class FeaturesTransformer(nn.Module):
         
         batch_size, seq_len, num_feature = x.shape
         x = {'data':x, 'mask':torch.isnan(x).to(torch.int32).to(x.device)}
-        y = {'data':y}
+        y = {'data': y.clone() if y.is_floating_point() else y.float()}
         
-        feature_to_add = num_feature%self.features_per_group
+        feature_to_add = (-num_feature) % self.features_per_group
         if feature_to_add > 0:
             # Extend the feature dimension of x when it is insufficient
             for k in x:
@@ -158,7 +158,7 @@ class FeaturesTransformer(nn.Module):
                     dim=1
                 )
         # Mask the test y
-        y["data"][eval_pos:] = torch.nan
+        y["data"][:, eval_pos:] = torch.nan
         
         if task_type == 'cls':
             y_type =  torch.zeros_like(y['data'], device=y['data'].device)

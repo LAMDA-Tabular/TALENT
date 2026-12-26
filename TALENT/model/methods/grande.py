@@ -107,8 +107,8 @@ class GRANDEMethod(Method):
 
         self.model.build_model()
         
-        self.model.to(self.args.device)
-        self.model.double()
+        dtype = torch.float32 if self.args.use_float else torch.float64
+        self.model.to(device=self.args.device, dtype=dtype)
 
         train_dataset = TensorDataset(torch.tensor(X_train, dtype=torch.float32 if self.args.use_float else torch.float64), torch.tensor(y_train, dtype=torch.float32 if self.args.use_float else torch.float64))
         self.train_loader = DataLoader(train_dataset, batch_size=self.model.batch_size, shuffle=True, drop_last=True)
@@ -174,7 +174,8 @@ class GRANDEMethod(Method):
             
         X_test = self.model.apply_preprocessing(X_test)
             
-        test_dataset = TensorDataset(torch.tensor(X_test, dtype=torch.float64), torch.tensor(y_test, dtype=torch.float64))
+        dtype = self.model.split_values.dtype
+        test_dataset = TensorDataset(torch.tensor(X_test, dtype=dtype), torch.tensor(y_test, dtype=dtype))
         self.test_loader = DataLoader(test_dataset, batch_size=1024, shuffle=False, drop_last=False)
 
         tic = time.time()

@@ -57,7 +57,7 @@ class SNN(nn.Module):
 
     @property
     def d_embedding(self) -> int:
-        return self.head.id_in  # type: ignore[code]
+        return self.head.in_features
 
     def encode(self, x_num, x_cat):
         x = []

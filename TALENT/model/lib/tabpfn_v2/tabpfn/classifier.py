@@ -525,10 +525,9 @@ class TabPFNClassifier(ClassifierMixin, BaseEstimator):
             # Cut out logits for classes which do not exist
             assert output.ndim == 2
 
+            output = output[:, : self.n_classes_].float()
             if self.softmax_temperature != 1:
-                output = (  # noqa: PLW2901
-                    output[:, : self.n_classes_].float() / self.softmax_temperature
-                )
+                output = output / self.softmax_temperature
 
             # Reverse class permutation if exists
             if config.class_permutation is not None:
