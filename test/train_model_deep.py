@@ -27,9 +27,6 @@ if __name__ == '__main__':
         set_seeds(args.seed)
         method = get_method(args.model_type)(args, info['task_type'] == 'regression')
         _, fit_time = elapsed_call("fit_seconds", args.device, method.fit, train_val_data, info)
-        # The evaluator handles predict_proba standardization and, for
-        # binary classification, tunes the decision threshold on the
-        # validation set (used for Accuracy/F1/Precision/Recall).
         eval_result = evaluate(
             method,
             train_val_data,
@@ -37,7 +34,7 @@ if __name__ == '__main__':
             info,
             model_name=args.evaluate_option,
             output_type=spec.output_type,
-            tune_threshold=True,
+            tune_threshold=args.tune_threshold,
         )
         vl = eval_result["loss"]
         vres = eval_result["metrics"]

@@ -59,7 +59,7 @@ Here are the recent updates to **TALENT**:
 
 - [2026-06]🌟 Add `TabPFN v2.5 <https://arxiv.org/abs/2511.08667>`_ and `TabDPT <https://github.com/layer6ai-labs/TabDPT-inference>`_.
 
-- [2026-06]🌟 Evaluation improvements: calibration metrics (Brier, ECE) for every classifier, decision thresholds tuned on the validation set for binary classification, and a uniform ``predict_proba`` / ``predict_labels`` interface in ``RunResult``.
+- [2026-06]🌟 Evaluation improvements: calibration metrics (Brier, ECE) for every classifier, optional decision threshold tuning on the validation set for binary classification, and a uniform ``predict_proba`` / ``predict_labels`` interface in ``RunResult``.
 
 - [2026-05]🌟 Add `TabPFN v3 <https://github.com/PriorLabs/TabPFN>`_ and `TabICL v2 <https://github.com/soda-inria/tabicl>`_ (regression support added).
 
