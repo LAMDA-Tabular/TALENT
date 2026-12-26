@@ -95,7 +95,7 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 - [2026-08]🌟 Add **[TRC](https://arxiv.org/abs/2603.16569)** (TPAMI 2026), a post-hoc representation corrector that trains and freezes an FT-Transformer backbone before learning representation re-estimation and light-space mapping.
 - [2026-07]🌟 Add **[TabFM](https://github.com/google-research/tabfm)** (Google Research, zero-shot tabular foundation model) as an optional method via `pip install -U "tabfm[pytorch]"`.
 - [2026-06]🌟 Add **[TabPFN v2.5](https://arxiv.org/abs/2511.08667)** (PriorLabs, Nov 2025) and **[TabDPT](https://github.com/layer6ai-labs/TabDPT-inference)** (Layer 6 AI, ICL + retrieval). TALENT now ships the full TabPFN family (v1, v2, v2.5, v3) plus TabDPT alongside the other tabular foundation models.
-- [2026-06]🌟 Evaluation improvements: **calibration metrics** (Brier, ECE) are now reported by default for every classifier, **decision thresholds** are tuned on the validation set for binary classification (used for Accuracy/F1/Precision/Recall; threshold-independent metrics like AUC/LogLoss/Brier/ECE are unaffected), and `RunResult` exposes a uniform `predict_proba`/`predict_labels` interface regardless of whether the underlying method natively returns logits or probabilities. Bundled checkpoints are now resolved via `importlib.resources` so methods work from any working directory.
+- [2026-06]🌟 Evaluation improvements: **calibration metrics** (Brier, ECE) are now reported by default for every classifier, **decision thresholds** can optionally be tuned on the validation set for binary classification (used for Accuracy/F1/Precision/Recall; threshold-independent metrics like AUC/LogLoss/Brier/ECE are unaffected), and `RunResult` exposes a uniform `predict_proba`/`predict_labels` interface regardless of whether the underlying method natively returns logits or probabilities. Bundled checkpoints are now resolved via `importlib.resources` so methods work from any working directory.
 - [2026-05]🌟 Add [TabPFN v3](https://github.com/PriorLabs/TabPFN) (PriorLabs 2026) and [TabICL v2](https://github.com/soda-inria/tabicl) (ICML 2026, regression support added).
 - [2026-03]🌟 We have updated the TALENT-extension datasets and results. [Link](https://box.nju.edu.cn/d/b7b23a19ee054aaba7b6/?p=%2F&mode=list)
 - [2025-11]🌟 Add [RFM](https://www.science.org/doi/10.1126/science.adi5639) (Science).
@@ -249,13 +249,12 @@ if __name__ == '__main__':
         set_seeds(args.seed)
         method = get_method(args.model_type)(args, info['task_type'] == 'regression')
         _, fit_time = elapsed_call("fit_seconds", args.device, method.fit, train_val_data, info)
-        # evaluate() standardizes predict_proba and (for binary tasks) tunes
-        # the decision threshold on the validation split.
+        # Binary threshold tuning is opt-in via --tune_threshold.
         eval_result = evaluate(
             method, train_val_data, test_data, info,
             model_name=args.evaluate_option,
             output_type=spec.output_type,
-            tune_threshold=True,
+            tune_threshold=args.tune_threshold,
         )
         loss_list.append(eval_result["loss"])
         results_list.append(eval_result["metrics"])
@@ -313,10 +312,17 @@ Regression uses the original target units. To evaluate postprocessed predictions
 call `TALENT.benchmark.mean_prediction_metrics(y_true, prediction)` on the final values.
 
 Use `result.to_dict()` to serialize a run. Undefined metrics become JSON `null`
-in the summary. The in-memory scores keep their original values. To tune a
-binary threshold, supply validation rows and choose `f1`, `accuracy`,
-`precision`, `recall`, `balanced_accuracy` or a label-based scorer. TALENT
-checks the task and threshold objective before fitting.
+in the summary. The in-memory scores keep their original values.
+
+Probabilistic classifiers use `argmax` by default, including for binary tasks.
+The evaluator skips the validation prediction pass and returns `threshold=None`.
+To reproduce validation-based threshold selection, pass `tune_threshold=True`
+to `run()` or `run_from_dataset()`, or `--tune_threshold` to either training script.
+The default objective for this option is validation F1. The API also accepts
+`threshold_metric="accuracy"`, `"precision"`, `"recall"`, `"balanced_accuracy"`
+or a label-based scorer. Use `decision_threshold` to supply a fixed value.
+Hyperparameter tuning, model-specific early stopping and explicit requests for
+validation predictions can still use validation data independently.
 
 For categorical indices, reuse the encoder and modes fitted on the training
 rows for validation and prediction. Unseen categories use the training mode
@@ -405,7 +411,7 @@ The standard `TALENT.run()`, `TALENT.run_from_dataset()` and command-line script
 
 Choose `cross_validate()` or `cross_validate_from_dataset()` to create folds. Pass `hpo_cv` to the CV call with `tune=True` to score each candidate across inner folds, `threshold_cv` to choose a binary threshold from inner-fold predictions, or `resume_dir` to save fold results and continue an interrupted run. Each option can be used independently.
 
-For an evaluation with fixed model settings, pass `val_fraction=0` to `make_split()`, `make_folds()` or `cross_validate()`. Each split then uses its full development partition for training and keeps its test rows held out. Logistic regression, linear regression, CatBoost and supported foundation-model adapters accept this option. CatBoost runs for the configured number of iterations. Methods that need validation for model selection raise an error. For a direct `TALENT.run()` call, omit the `val` key from each input dictionary and set `tune_threshold=False` for binary classification. The split and CV helpers set this option automatically. A positive validation fraction is required for tuning or validation predictions.
+For an evaluation with fixed model settings, pass `val_fraction=0` to `make_split()`, `make_folds()` or `cross_validate()`. Each split then uses its full development partition for training and keeps its test rows held out. Logistic regression, linear regression, CatBoost and supported foundation-model adapters accept this option. CatBoost runs for the configured number of iterations. Methods that need validation for model selection raise an error. For a direct `TALENT.run()` call, omit the `val` key from each input dictionary. A positive validation fraction is required for tuning or validation predictions.
 
 Use the row IDs, feature arrays and task information from the example above. The same runner accepts classical, neural and foundation model IDs.
 
@@ -423,7 +429,7 @@ row_ids, probabilities = cv_result.out_of_fold("predict_proba")
 For a TALENT-format dataset on disk, use `TALENT.cross_validate_from_dataset("LogReg", "bank", "./example_datasets", cv=5)`. It reads only the training and validation files. The original test set can be kept separately for final evaluation. Row IDs such as `train/0` refer to positions in that dataset version. Supply any group or timestamp metadata in training-then-validation order.
 
 - **Outer folds.** Ordinary classification uses stratified folds and regression uses shuffled folds. Pass `groups=group_ids` to keep entire groups together, or `timestamps=dates` for expanding-window evaluation. Equal timestamps stay together. Optional `gap=k` leaves `k` distinct timestamp blocks between training and validation and between validation and test. Initial history and gap rows receive predictions only if they later appear in a test fold.
-- **Model and threshold selection.** Each fit reserves `val_fraction` (default 0.2) of its development rows, groups or time blocks for validation. Optuna uses this partition when `tune=True`, for example with `n_trials=20, tune_metric="AUC"`. By default, binary classifiers also select their threshold on validation. Set `threshold_cv=3` to pool out-of-fold probabilities from three inner fits on outer development data and choose one threshold per seed. Inner fits have their own validation data, group or time boundaries, and HPO directories. The final fit uses the outer training and validation partitions and applies that threshold to the outer test predictions. `tune_threshold=False` disables selection.
+- **Model and threshold selection.** Each fit reserves `val_fraction` (default 0.2) of its development rows, groups or time blocks for validation. Optuna uses this partition when `tune=True`, for example with `n_trials=20, tune_metric="AUC"`. Binary classification uses argmax by default. Set `tune_threshold=True` to select a threshold on validation or `threshold_cv=3` to pool out-of-fold probabilities from three inner fits on outer development data and choose one threshold per seed. Inner fits have their own validation data, group or time boundaries, and HPO directories. The final fit uses the outer training and validation partitions and applies that threshold to the outer test predictions. Explicit `tune_threshold=False` conflicts with `threshold_cv`.
 - **Results and cost.** `results` contains one standard `RunResult` per outer fold. `metrics_mean` averages the seed-averaged metrics across folds with equal weight. `out_of_fold()` returns scored row IDs alongside last-seed predictions. `fold_seconds` includes all inner fits, HPO, threshold selection and the final outer run. Five outer folds with three inner threshold folds require twenty runner calls before counting HPO trials or multiple seeds.
 - **Replaying folds.** Inspect `splits` and `threshold_splits` on the result, or call `TALENT.make_folds()` to plan folds before fitting. Save a fold with `split.save(path)`. To replay an inner or temporal manifest against the full source table, call `split.run(..., allow_extra_rows=True)`. To reuse a completed fold's inner-selected thresholds, also pass the same seeds and settings and `decision_threshold={s["seed"]: s["threshold"] for s in fold_result.per_seed}`. Each CV invocation creates a fresh subdirectory under `save_path` for its checkpoints and tuned configurations.
 
@@ -553,14 +559,15 @@ def cost(y, decision):
 
 loss = Scorer("DecisionCost", cost, response="labels", greater_is_better=False)
 result = run("LogReg", train_val, test, info, tune=True, n_trials=5,
-             tune_metric=ap, threshold_metric=loss, scoring=loss,
+             tune_metric=ap, tune_threshold=True, threshold_metric=loss, scoring=loss,
              return_validation_predictions=True)
 val_proba = result.validation_predict_proba
 test_cost = dict(zip(result.metric_names, result.metrics))["DecisionCost"]
 ```
 
 `scoring` adds a test metric. `tune_metric` chooses hyperparameters using
-validation data and `threshold_metric` chooses a binary decision threshold.
+validation data. With `tune_threshold=True`, `threshold_metric` defines the
+objective for binary threshold selection.
 Classification scorers receive integer labels in sorted training-class order
 and either predicted labels or the full probability matrix. Use
 `response="prediction"` for regression in original target units.
@@ -718,7 +725,7 @@ For CPU runs, install `faiss-cpu` and pass `device="cpu"` to the Python API.
 
 ## 🗂️ Benchmark Datasets
 
-Datasets are available at [Google Drive](https://drive.google.com/drive/folders/1j1zt3zQIo8dO6vkO-K-WE6pSrl71bf0z?usp=drive_link).
+Download the 300 benchmark datasets from [Hugging Face](https://huggingface.co/datasets/LAMDA-Tabular/TALENT/resolve/main/dataset-latest.zip?download=true) or [Google Drive](https://drive.google.com/file/d/1Rr2uZsZzabshoa0KX0uCne-qMWFpbyAo/view?usp=sharing).
 
 ### 📂 How to Place Datasets
 

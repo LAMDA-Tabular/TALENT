@@ -10,16 +10,15 @@ call:
    registry. Methods that return logits get a softmax / sigmoid applied;
    methods that already return probabilities are passed through (with a
    normalize-to-sum-one safety pass).
-2. **Threshold tuning on the validation set** -- for binary classification
-   only, predicts on the validation split, scans thresholds to maximise a
-   chosen metric (default F1), and applies that threshold when computing
+2. **Optional threshold tuning** -- by default, use argmax without a
+   validation prediction. When requested for binary classification,
+   predict on the validation split and scan thresholds to optimise a
+   chosen metric (default F1). Apply that threshold when computing
    the hard-prediction metrics (Accuracy / F1 / Precision / Recall /
    balanced accuracy). Threshold-independent metrics (AUC, LogLoss, ECE,
    Brier) are unaffected.
-3. **Metric recomputation** -- calls ``method.metric()`` again with the
-   tuned threshold so the returned tuple already reflects it. The result
-   is the single source of truth; downstream code does not need to know
-   about the threshold to interpret the metrics.
+3. **Metric recomputation** -- if a threshold was supplied or tuned,
+   call ``method.metric()`` again so the metrics reflect that threshold.
 
 Both ``threshold`` and ``predict_proba`` flow back to the caller so they
 can be inspected, persisted, or reused.
@@ -145,7 +144,7 @@ def evaluate(
     model_name: str,
     *,
     output_type=None,
-    tune_threshold: bool = True,
+    tune_threshold: bool = False,
     threshold_metric: str = "f1",
     decision_threshold: Optional[float] = None,
     return_validation_predictions: bool = False,
@@ -159,8 +158,8 @@ def evaluate(
         A fitted ``Method`` instance (deep or classical).
     train_val_data : (N, C, y)
         Training/validation data tuple as returned by ``get_dataset``.
-        Each element is either ``None`` or a dict with ``'train'`` and
-        ``'val'`` keys.
+        Each element is either ``None`` or a dict with a ``'train'`` key.
+        Validation predictions and threshold tuning require a ``'val'`` key.
     test_data : (N, C, y)
         Test data tuple. Each element is either ``None`` or a dict with
         a ``'test'`` key.
@@ -171,7 +170,7 @@ def evaluate(
     output_type : MethodSpec.OutputType, optional
         Output type for this method, used to convert logits to probabilities.
         If ``None``, ``predict_proba`` will not be returned.
-    tune_threshold : bool, default True
+    tune_threshold : bool, default False
         If True and the task is binary classification, tune the decision
         threshold on the validation set.
     threshold_metric : {"f1", "accuracy", "precision", "recall", "balanced_accuracy"}
@@ -194,7 +193,7 @@ def evaluate(
           ``None`` for regression / class-label methods
         - ``predict_labels`` -- hard predictions consistent with the tuned
           threshold (binclass) or ``argmax(predict_proba)`` otherwise
-        - ``threshold`` -- the tuned threshold, or ``None`` if not tuned
+        - ``threshold`` -- the supplied or tuned threshold, or ``None`` by default
     """
     from TALENT.benchmark.scoring import Scorer
 

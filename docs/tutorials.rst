@@ -25,8 +25,10 @@ From the checkout root, run logistic regression on the bundled bank dataset:
 For data already in memory, pass the training and validation splits, test
 split and dataset metadata to ``TALENT.run(method, train_val, test, info)``.
 Both entry points return a ``RunResult``. For classifiers with probabilistic
-outputs, ``predict_proba`` has one column per class. Binary threshold tuning
-uses the validation split. Regressors return predictions in target units.
+outputs, ``predict_proba`` has one column per class. Classification uses argmax
+by default. Pass ``tune_threshold=True`` or use the CLI flag ``--tune_threshold``
+to select a binary threshold on validation F1. Regressors return predictions
+in target units.
 
 To evaluate several folds, call
 ``TALENT.cross_validate_from_dataset("LogReg", "bank", "./example_datasets", cv=5)``.

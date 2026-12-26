@@ -16,8 +16,10 @@ class MeanPredictionTests(unittest.TestCase):
         result = evaluate(
             Predictor(), (None, None, {"train": np.array(train)}),
             (None, None, {"test": np.array(test)}), {"task_type": task},
-            "best", output_type=output_type, tune_threshold=False,
+            "best", output_type=output_type,
         )
+        self.assertIsNone(result["threshold"])
+        self.assertEqual(result["validation_predict_time"], 0)
         self.assertEqual(result["metric_names"][0], "ExistingMetric")
         return dict(zip(result["metric_names"], result["metrics"]))
 
