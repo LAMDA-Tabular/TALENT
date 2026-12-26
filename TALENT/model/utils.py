@@ -1,6 +1,7 @@
 from copy import deepcopy
 from math import isfinite
 from numbers import Integral, Real
+from pathlib import Path
 import os
 import shutil
 import time
@@ -660,6 +661,26 @@ def validate_hpo_budget(args):
     return timeout
 
 
+def _prepare_tuning_config(config, space):
+    """Prepare a private copy before hashing, sampling or recording trials."""
+    supplied = deepcopy(config)
+    model = supplied.get("model", {})
+    c_space = space.get("model", {}).get("C")
+    if c_space and c_space[0] == "$logreg_C":
+        # This sampler controls both C and penalty, including the implicit L2 trials.
+        model.pop("penalty", None)
+
+    weights = model.get("class_weight")
+    if isinstance(weights, dict):
+        # np.unique and compute_class_weight produce NumPy scalars. JSON
+        # requires native keys even when a custom value encoder is provided.
+        def native(value):
+            return value.item() if isinstance(value, np.generic) else value
+
+        model["class_weight"] = {native(k): native(v) for k, v in weights.items()}
+    return supplied
+
+
 def _apply_fixed_options(candidate, supplied, space):
     """Keep caller options outside the search, including typed keys lost in JSON."""
     for key, value in supplied.items():
@@ -734,7 +755,9 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
 
     # Adapters can replace args.config while fitting a trial. Keep the original
     # options separate and never mix them with the default search cache.
-    supplied = deepcopy(args.config) if getattr(args, "_config_supplied", False) else {}
+    supplied = {}
+    if getattr(args, "_config_supplied", False):
+        supplied = _prepare_tuning_config(args.config, search_space)
     if supplied and tuned_config_path is not None:
         from joblib import hash as hash_config
         key = hash_config((supplied, search_space))
@@ -918,8 +941,10 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
         print('Best Hyper-Parameters')
         args.config = study.best_trial.user_attrs["config"]
         print(args.config)
-        with open(tuned_config_path, 'w') as fp:
-            json.dump(args.config, fp, sort_keys=True, indent=4)
+        from TALENT.benchmark.checkpoint import atomic_file
+        payload = json.dumps(args.config, sort_keys=True, indent=4)
+        with atomic_file(Path(tuned_config_path)) as fp:
+            fp.write(payload.encode("utf-8"))
     _apply_fixed_options(args.config, supplied, search_space)
     return args
 

@@ -125,6 +125,50 @@ class PublicRunTests(unittest.TestCase):
             self.assertEqual(len(seen), 7)
         self.assertEqual(options, {"model": {"C": 99., "class_weight": "balanced"}})
 
+    def test_logreg_retuning_replaces_the_previous_penalty(self):
+        from TALENT.model.classical_methods.logreg import LogRegMethod
+
+        construct = LogRegMethod.construct_model
+        seen = []
+
+        def record(method, model_config=None):
+            construct(method, model_config)
+            seen.append((method.model.C, method.args.config["model"].get("penalty", "l2")))
+
+        def search(model):
+            seen.clear()
+            with patch.object(LogRegMethod, "construct_model", record):
+                result = TALENT.run("LogReg", self.train, self.test, self.info, config={"model": model},
+                                    tune=True, retune=True, n_trials=3, device="cpu", save_path=self.path)
+            self.assertEqual(result.config["model"]["class_weight"], "balanced")
+            self.assertEqual(len(seen), 4)  # Three trials and a final refit.
+            return seen[:3]
+
+        # A previous winner must not change the seeded search's choice of regularization.
+        expected = search({"class_weight": "balanced"})
+        for penalty in (None, "l2"):
+            with self.subTest(penalty=penalty):
+                model = {"penalty": penalty, "class_weight": "balanced"}
+                self.assertEqual(search(model), expected)
+                self.assertEqual(model["penalty"], penalty)
+
+    def test_numpy_class_weights_survive_tuning_and_cache_reuse(self):
+        from sklearn.utils.class_weight import compute_class_weight
+
+        labels = self.train[2]["train"]
+        classes = np.unique(labels)
+        weights = compute_class_weight("balanced", classes=classes, y=labels)
+        supplied = dict(zip(classes, weights.astype(np.float32)))
+        options = dict(config={"model": {"class_weight": supplied}}, tune=True, n_trials=2,
+                       device="cpu", save_path=self.path)
+        first = TALENT.run("LogReg", self.train, self.test, self.info, **options)
+        with patch("optuna.create_study", side_effect=AssertionError("Expected a cache hit")):
+            cached = TALENT.run("LogReg", self.train, self.test, self.info, **options)
+        self.assertEqual(cached.hpo_time, 0)
+        self.assertEqual(cached.config["model"]["class_weight"], supplied)
+        self.assertIsInstance(next(iter(supplied)), np.integer)
+        np.testing.assert_array_equal(first.predict_proba, cached.predict_proba)
+
     def test_api_honors_visible_gpu_unless_device_is_explicit(self):
         class DeviceSelected(Exception):
             pass
