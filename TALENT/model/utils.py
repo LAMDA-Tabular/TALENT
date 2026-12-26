@@ -381,6 +381,8 @@ def get_classical_args():
     parser.add_argument('--seed_num', type=int, default=default_args['seed_num'])
     parser.add_argument('--gpu', default=default_args['gpu'])
     parser.add_argument('--tune', action='store_true', default=default_args['tune'])
+    parser.add_argument('--tune_threshold', action='store_true',
+                        help='Tune a binary decision threshold on validation F1 (default: use argmax)')
     parser.add_argument('--retune', action='store_true', default=default_args['retune'])
     parser.add_argument('--dataset_path', type=str, default=default_args['dataset_path'])
     parser.add_argument('--model_path', type=str, default=default_args['model_path'])
@@ -476,6 +478,8 @@ def get_deep_args():
     parser.add_argument('--workers', type=int, default=default_args['workers'])
     parser.add_argument('--gpu', default=default_args['gpu'])
     parser.add_argument('--tune', action='store_true', default=default_args['tune'])
+    parser.add_argument('--tune_threshold', action='store_true',
+                        help='Tune a binary decision threshold on validation F1 (default: use argmax)')
 
     parser.add_argument('--retune', action='store_true', default=default_args['retune'])
     parser.add_argument('--evaluate_option', type=str, default=default_args['evaluate_option'])

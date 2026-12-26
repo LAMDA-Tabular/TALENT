@@ -102,11 +102,9 @@ class RunResult:
       every classifier regardless of whether its native output is logits
       or probabilities. ``None`` for regression and class-label-only
       methods.
-    - ``predict_labels`` is the corresponding hard prediction. For binary
-      classification with threshold tuning, it uses the tuned threshold;
-      otherwise it uses ``argmax(predict_proba)``.
-    - ``threshold`` is the decision threshold tuned on the validation set
-      (binary classification only). ``None`` otherwise.
+    - ``predict_labels`` uses ``argmax(predict_proba)`` by default.
+      Binary classifiers can use a supplied or explicitly tuned threshold.
+    - ``threshold`` is the binary threshold applied, or ``None`` by default.
     """
     predictions: np.ndarray
     loss: float
@@ -408,7 +406,7 @@ def run(
     save_path: Optional[str] = None,
     return_method: bool = False,
     verbose: bool = False,
-    tune_threshold: bool = True,
+    tune_threshold: bool = False,
     threshold_metric: Union[str, Scorer] = "f1",
     decision_threshold: Optional[Union[float, Dict[int, float]]] = None,
     tune_metric: Optional[Union[str, Scorer]] = None,
@@ -468,10 +466,10 @@ def run(
         Adds RAM cost, so off by default.
     verbose : bool, default False
         Print the method and seed at the start of each fit.
-    tune_threshold : bool, default True
-        For binary classification only: tune the decision threshold on
-        the supplied validation split to maximise the
-        ``threshold_metric``, and apply that threshold when computing
+    tune_threshold : bool, default False
+        By default, probabilistic classifiers use argmax without an extra
+        validation prediction. Set True for binary classification to optimise
+        ``threshold_metric`` on validation and apply the threshold to
         Accuracy / F1 / Avg_Recall / Avg_Precision. Threshold-independent
         metrics (LogLoss, AUC, Brier, ECE) are unaffected. Has no effect
         on regression or multiclass tasks.
@@ -676,9 +674,7 @@ def run(
     if isinstance(args.tune_metric, Scorer):
         args.tune_metric = None  # Candidate scoring is external to the adapter.
 
-    # Use the centralized evaluator so the CLI scripts and the API share
-    # the exact same evaluation logic (predict_proba standardization +
-    # threshold tuning on val).
+    # Share probability conversion and optional threshold tuning with the CLI.
     from TALENT.model.lib.evaluation import evaluate
 
     per_seed: List[Dict[str, Any]] = []

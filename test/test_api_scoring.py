@@ -50,10 +50,50 @@ class PublicRunTests(unittest.TestCase):
                       {"train": self.y[:36], "val": self.y[36:48]})
         self.test = ({"test": self.x[48:]}, None, {"test": self.y[48:]})
 
+    def test_default_does_not_query_validation_or_tune(self):
+        from TALENT.model.classical_methods.logreg import LogRegMethod
+
+        predict = LogRegMethod.predict
+        with patch.object(LogRegMethod, "predict", autospec=True, side_effect=predict) as calls:
+            result = TALENT.run("LogReg", self.train, self.test, self.info,
+                                save_path=self.path, device="cpu")
+        self.assertEqual(calls.call_count, 1)
+        self.assertIsNone(result.threshold)
+        self.assertEqual(result.validation_predict_time, 0)
+        np.testing.assert_array_equal(result.predict_labels, result.predict_proba.argmax(axis=1))
+
+    def test_binary_default_accepts_train_only_and_fixed_threshold(self):
+        train = ({"train": self.x[:36]}, None, {"train": self.y[:36]})
+        options = dict(save_path=self.path, device="cpu")
+        result = TALENT.run("LogReg", train, self.test, self.info, **options)
+        self.assertIsNone(result.threshold)
+        fixed = TALENT.run("LogReg", train, self.test, self.info, decision_threshold=0.9, **options)
+        self.assertEqual(fixed.threshold, 0.9)
+        np.testing.assert_array_equal(fixed.predict_labels, fixed.predict_proba[:, 1] >= 0.9)
+        with self.assertRaisesRegex(ValueError, "requires validation"):
+            TALENT.run("LogReg", train, self.test, self.info, tune_threshold=True, **options)
+
+    def test_validation_predictions_do_not_enable_tuning(self):
+        result = TALENT.run("LogReg", self.train, self.test, self.info, device="cpu",
+                            save_path=self.path, return_validation_predictions=True)
+        self.assertIsNone(result.threshold)
+        self.assertEqual(len(result.validation_predict_proba), len(self.train[2]["val"]))
+        np.testing.assert_array_equal(result.predict_labels, result.predict_proba.argmax(axis=1))
+
+    def test_cv_threshold_selection_is_opt_in(self):
+        data = ("LogReg", list(map(str, range(len(self.x)))), self.x, None, self.y, self.info)
+        options = dict(cv=2, save_path=self.path, device="cpu")
+        default = TALENT.cross_validate(*data, **options)
+        self.assertTrue(all(r.threshold is None for r in default.results))
+        nested = TALENT.cross_validate(*data, threshold_cv=2, **options)
+        self.assertTrue(all(r.threshold is not None for r in nested.results))
+        with self.assertRaisesRegex(ValueError, "threshold_cv requires"):
+            TALENT.cross_validate(*data, threshold_cv=2, tune_threshold=False, **options)
+
     def test_typo_does_not_replace_threshold_selection_with_argmax(self):
         with self.assertRaisesRegex(ValueError, "f11"):
             TALENT.run("LogReg", self.train, self.test, self.info,
-                       threshold_metric="f11", save_path=self.path, device="cpu")
+                       tune_threshold=True, threshold_metric="f11", save_path=self.path, device="cpu")
         with self.assertRaisesRegex(ValueError, "f11"):
             TALENT.cross_validate("LogReg", list(map(str, range(len(self.x)))), self.x, None,
                                   self.y, self.info, cv=2, threshold_cv=2, threshold_metric="f11",
@@ -85,7 +125,7 @@ class PublicRunTests(unittest.TestCase):
         with patch.object(LogRegMethod, "predict", fail_on_validation):
             with self.assertWarnsRegex(UserWarning, "falling back to argmax"):
                 result = TALENT.run("LogReg", self.train, test, self.info, device="cpu",
-                                    return_method=True, save_path=self.path)
+                                    tune_threshold=True, return_method=True, save_path=self.path)
         self.assertIsNone(result.threshold)
         np.testing.assert_array_equal(result.method.y_test, test[2]["test"])
         np.testing.assert_array_equal(result.predict_labels, result.predict_proba.argmax(axis=1))
@@ -106,7 +146,7 @@ class PublicRunTests(unittest.TestCase):
 
 
 class ValidationPredictionTests(unittest.TestCase):
-    def run_limix(self, *, changed_on=None, invalid_probability=None, strict=True):
+    def run_limix(self, *, changed_on=None, invalid_probability=None, strict=True, **options):
         x = np.arange(80.0).reshape(-1, 1)
         y = (x[:, 0] % 2).astype(int)
         train = ({"train": x[:50], "val": x[50:70]}, None, {"train": y[:50], "val": y[50:70]})
@@ -134,19 +174,24 @@ class ValidationPredictionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as path, patch(
             "TALENT.model.methods.limix_v2._predictor_module", return_value=backend
         ):
-            return TALENT.run("limix_v2", train, test, info, config=config, device="cpu", save_path=path)
+            return TALENT.run("limix_v2", train, test, info, config=config, device="cpu",
+                              save_path=path, **options)
 
     def test_default_f1_tunes_threshold_when_ensemble_is_allowed(self):
-        for result in (self.run_limix(), self.run_limix(changed_on=20, strict=False)):
+        default = self.run_limix(changed_on=20)
+        self.assertIsNone(default.threshold)
+        self.assertEqual(dict(zip(default.metric_names, default.metrics))["Accuracy"], 0.5)
+        for result in (self.run_limix(tune_threshold=True),
+                       self.run_limix(changed_on=20, strict=False, tune_threshold=True)):
             self.assertTrue(0.2 < result.threshold < 0.4)
             self.assertEqual(dict(zip(result.metric_names, result.metrics))["Accuracy"], 1.0)
 
     def test_strict_ensemble_rejects_changes_on_test_or_validation(self):
         for size in (10, 20):
             with self.subTest(rows=size), self.assertRaisesRegex(RuntimeError, "changed its ensemble"):
-                self.run_limix(changed_on=size)
+                self.run_limix(changed_on=size, tune_threshold=True)
 
     def test_default_f1_rejects_invalid_validation_probabilities(self):
         for value in (np.nan, np.inf, -0.1, 1.1):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "finite probabilities"):
-                self.run_limix(invalid_probability=value, strict=False)
+                self.run_limix(invalid_probability=value, strict=False, tune_threshold=True)

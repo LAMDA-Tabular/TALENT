@@ -13,6 +13,11 @@ for an ``(n_rows, n_classes)`` array and ``predict_labels`` for encoded class
 indices. For regression, use ``predictions`` in the original target units.
 See :doc:`../tutorials` for a runnable example.
 
+Probabilistic classifiers use argmax and return ``threshold=None`` by default.
+Pass ``tune_threshold=True`` to tune a binary threshold on validation data,
+or ``decision_threshold`` to apply a fixed threshold. Requesting validation
+predictions alone does not enable threshold selection.
+
 Pass ``return_validation_predictions=True`` for raw validation outputs and
 classification probabilities, per seed and for the last seed. Arrays follow
 the input validation order. A ``TALENT.Scorer(name, func, response,
