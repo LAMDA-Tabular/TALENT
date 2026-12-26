@@ -72,7 +72,7 @@ TALENT offers the following deep learning models, specifically designed to enhan
 60. `FirePFN <https://arxiv.org/abs/2612.05628>`__: An in-context classifier with kernels written in Triton. Use ``firepfn`` on a CUDA GPU.
 61. `FTFM <https://github.com/machinelearningnuremberg/ftfm-official>`__: A tabular foundation model for classification. Use ``ftfm``.
 62. `TabDPT-Turbo <https://openreview.net/pdf?id=Y00pwFyrHR>`__: The 1.2 release of TabDPT, which shares one subsampled context across all queries. Use ``tabdpt_turbo``.
-63. `TabSwift <https://github.com/LAMDA-Tabular/TabSwift>`__: A tabular foundation model from LAMDA (ICML 2026) with one checkpoint for classification and regression. The code is bundled. Use ``tabswift``.
+63. `TabSwift <https://github.com/LAMDA-Tabular/TabSwift>`__: A tabular foundation model from LAMDA (ICML 2026) with one checkpoint for classification and regression. The code is bundled. Install ``psutil`` and, for checkpoint downloads, ``huggingface_hub``. Use ``tabswift``.
 64. `iLTM <https://arxiv.org/abs/2511.15941>`__: A pretrained hypernetwork combined with tree embeddings and retrieval, fine-tuned on each dataset. Use ``iltm``.
 65. `TabPack <https://arxiv.org/abs/2607.05380>`__: Trains many MLPs with sampled hyperparameters in parallel and combines them in a greedy ensemble. Use ``tabpack``. Requires ``pip install "tabpackage[sklearn]==0.0.2.dev0"``.
 

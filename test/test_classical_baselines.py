@@ -7,7 +7,7 @@ import numpy as np
 import TALENT
 
 
-BASELINES = ("DecisionTree", "AdaBoost", "HistGradientBoosting", "ElasticNet", "LDA", "figs", "scorecard", "ngboost")
+BASELINES = ("DecisionTree", "ExtraTrees", "AdaBoost", "HistGradientBoosting", "ElasticNet", "LDA", "figs", "scorecard", "ngboost")
 OPTIONAL = {"figs": "imodels", "scorecard": "optbinning", "ngboost": "ngboost"}
 
 
@@ -40,7 +40,8 @@ class ClassicalBaselineTests(unittest.TestCase):
             for task in tasks:
                 with self.subTest(name=name, task=task), tempfile.TemporaryDirectory() as path:
                     train_val, test, info = make_data(task)
-                    result = TALENT.run(name, train_val, test, info, device="cpu", save_path=path)
+                    options = {"config": {"model": {"n_estimators": 32}, "fit": {}}} if name == "ExtraTrees" else {}
+                    result = TALENT.run(name, train_val, test, info, device="cpu", save_path=path, **options)
                     predictions = np.asarray(result.predictions)
                     y = test[2]["test"]
                     self.assertTrue(np.isfinite(predictions).all())

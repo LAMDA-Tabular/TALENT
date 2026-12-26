@@ -331,7 +331,7 @@ class ICLearning(nn.Module):
             out = torch.softmax(out / softmax_temperature, dim=-1)
 
         return out
-    
+
 
     def _predict_standard_reg(
         self,

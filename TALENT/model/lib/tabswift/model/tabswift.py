@@ -350,7 +350,7 @@ class TabSwift(nn.Module):
         train_size = y_train.shape[1]
         assert train_size <= X.shape[1], "Number of training samples exceeds total samples"
 
-        
+
         B, T, H = X.shape
         pad_len = self.max_dim - H
 
@@ -362,7 +362,7 @@ class TabSwift(nn.Module):
         # print(X.shape)
         train_size = y_train.shape[1]
         assert train_size <= T, "Number of training samples exceeds total samples"
-        
+
         representations = self.x_linear(X)
 
         # Dataset-wise in-context learning

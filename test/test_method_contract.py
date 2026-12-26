@@ -1,8 +1,12 @@
 """Every registered method follows the same interface, configuration and naming rules."""
+import importlib.util
 import inspect
 import json
-from pathlib import Path
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import TALENT
 from TALENT.model.method_names import METHOD_DISPLAY_NAMES
@@ -33,6 +37,31 @@ class MethodContractTest(unittest.TestCase):
                 self.assertEqual(list(config("default", name)), [name])
                 self.assertEqual(list(config("opt_space", name)), [name])
                 self.assertIn("model", config("default", name)[name])
+
+    def test_tabpfn_release_and_training_limit(self):
+        for name, version in (("tabpfn_v2_5", "V2_5"), ("tabpfn_v2_6", "V2_6")):
+            with self.subTest(method=name), tempfile.TemporaryDirectory() as path:
+                args = TALENT.build_args(name, device="cpu", save_path=path)
+                method = METHOD_REGISTRY[name].get_class()(args, is_regression=False)
+                self.assertEqual(method.MODEL_VERSION, version)
+                self.assertFalse(method.ALLOW_UNPINNED_FALLBACK)
+                self.assertEqual(method.resolve_sample_size(120_000), 50_000)
+                args.config["general"]["sample_size"] = 80_000
+                self.assertEqual(method.resolve_sample_size(120_000), 80_000)
+
+    @unittest.skipUnless(importlib.util.find_spec("psutil"), "TabSwift requires psutil")
+    def test_tabswift_local_checkpoint_needs_no_hub_client(self):
+        with tempfile.TemporaryDirectory() as path, patch.dict(sys.modules, {"huggingface_hub": None}):
+            checkpoint = Path(path) / "swift.ckpt"
+            checkpoint.touch()
+            args = TALENT.build_args("tabswift", device="cpu", save_path=path)
+            args.config["general"]["model_path"] = str(checkpoint)
+            for regression in (False, True):
+                with self.subTest(regression=regression):
+                    method = METHOD_REGISTRY["tabswift"].get_class()(args, is_regression=regression)
+                    method.construct_model()
+                    self.assertEqual(method.resolved_checkpoint, str(checkpoint))
+                    self.assertFalse(method.model.allow_auto_download)
 
     def test_search_spaces(self):
         for name, spec in METHOD_REGISTRY.items():

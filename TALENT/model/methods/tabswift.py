@@ -18,8 +18,13 @@ class TabSwiftMethod(SklearnFoundationMethod):
     """
 
     def construct_model(self, model_config=None, cat_indices=None):
-        from TALENT.model.lib.tabswift.classifier import TabSwiftClassifier
-        from TALENT.model.lib.tabswift.regressor import TabSwiftRegressor
+        try:
+            from TALENT.model.lib.tabswift.classifier import TabSwiftClassifier
+            from TALENT.model.lib.tabswift.regressor import TabSwiftRegressor
+        except ModuleNotFoundError as exc:
+            if exc.name != "psutil":
+                raise
+            raise ImportError("TabSwift requires psutil. Install it with pip install psutil.") from exc
 
         general = self.args.config.get("general", {}) or {}
         self.resolved_checkpoint_repo = self.resolved_checkpoint_revision = None

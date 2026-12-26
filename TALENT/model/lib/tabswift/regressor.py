@@ -8,10 +8,7 @@ import numpy as np
 import torch
 
 from sklearn.base import BaseEstimator, RegressorMixin
-# from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_is_fitted
-
-from huggingface_hub import hf_hub_download
 
 from TALENT.model.lib.sklearn_compat import validate_data
 
@@ -19,7 +16,6 @@ from .preprocessing import TransformToNumerical, EnsembleGenerator_Reg
 from .model.tabswift import TabSwift
 from sklearn.preprocessing import QuantileTransformer
 warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
-import numpy as np
 from sklearn.preprocessing import StandardScaler
 
 
@@ -75,7 +71,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         be slower.
 
     model_path : Optional[str | Path] = None
-        Path to the pre-trained model checkpoint file. 
+        Path to the pre-trained model checkpoint file.
 
     allow_auto_download: bool = True
         Whether to allow automatic download if the pretrained checkpoint cannot be found at the
@@ -165,13 +161,13 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
     def _load_model(self):
         """Load a model from a given path or download it if not available.
 
-        
+
         """
 
         repo_id = "LAMDA-Tabular/TabSwift"
         filename = "swift.ckpt"
-        # model_path = self.model_path
         if self.model_path is None:
+            from huggingface_hub import hf_hub_download
             model_path = hf_hub_download(repo_id=repo_id, filename=filename)
             checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
         else:
@@ -185,6 +181,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
                 checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
             else:
                 if self.allow_auto_download:
+                    from huggingface_hub import hf_hub_download
                     model_path.parent.mkdir(parents=True, exist_ok=True)
                     hf_hub_download(repo_id=repo_id, filename=filename, local_dir=model_path.parent)
                     checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
@@ -203,7 +200,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         self.model_.load_state_dict(checkpoint["state_dict"])
         # print(self.model_)
         self.model_.eval()
-    
+
 
     def _apply_dimensionality_transform(self, X, is_fitting=False):
         """
@@ -230,7 +227,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         # 1. 分位数变换 (强制正态化，为 PCA 扫清分布障碍)
         if is_fitting:
             self.quantile_transformer_ = QuantileTransformer(
-                output_distribution='normal', 
+                output_distribution='normal',
                 random_state=self.random_state,
                 n_quantiles=min(n_samples, 1000)
             )
@@ -250,7 +247,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
             # 使用 lowrank SVD 提取前 100 个主成分
             # M=torch.zeros_like 因为我们已经手动减过均值了
             U, S, V = torch.svd_lowrank(X_centered, q=target_dim, M=torch.zeros_like(self.pca_input_mean_))
-            
+
             # 符号对齐 (SVD Flip) 确保推理稳定性
             max_abs_cols = torch.argmax(torch.abs(U), dim=0)
             signs = torch.sign(U[max_abs_cols, range(U.shape[1])])
@@ -263,12 +260,12 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         if is_fitting:
             self.final_mean_ = X_reduced.mean(dim=0)
             self.final_var_ = X_reduced.var(dim=0, unbiased=False)
-        
+
         eps = 1e-6
         X_out = (X_reduced - self.final_mean_) / torch.sqrt(self.final_var_ + eps)
 
         return X_out.detach().cpu().numpy()
-    
+
 
 
     def fit(self, X, y):
@@ -449,7 +446,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         for norm_method, (Xs, ys) in data.items():
             # print(norm_method)
             # print(ys)
-            
+
             # assert 0
             shuffle_patterns = self.ensemble_generator_.feature_shuffle_patterns_[norm_method]
             outputs.append(self._batch_forward(Xs, ys, shuffle_patterns))
@@ -505,5 +502,3 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         # y = self.scaler.inverse_transform(y)
         return y
         return self.y_encoder_.inverse_transform(y)
-
-    

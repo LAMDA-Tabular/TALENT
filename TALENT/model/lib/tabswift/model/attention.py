@@ -121,16 +121,16 @@ def multi_head_attention_forward(
         2. When provided as integer: Creates a split attention pattern where:
             - The first `attn_mask` tokens perform self-attention only (attend to themselves)
             - The remaining tokens attend only to the first `attn_mask` tokens
-    
+
     use_headwise_gate : bool, default=False
         Whether to use headwise attention output gating
-        
+
     use_elementwise_gate : bool, default=False
         Whether to use elementwise attention output gating
-        
+
     gate_proj_weight : Optional[Tensor], default=None
         Weight matrix for gate projection
-        
+
     gate_proj_bias : Optional[Tensor], default=None
         Bias vector for gate projection
 
@@ -145,7 +145,7 @@ def multi_head_attention_forward(
 
     if use_headwise_gate and use_elementwise_gate:
         raise ValueError("Cannot use both headwise_gate and elementwise_gate at the same time")
-    
+
     if (use_headwise_gate or use_elementwise_gate) and gate_proj_weight is None:
         raise ValueError("gate_proj_weight must be provided when using gate mechanism")
 
@@ -163,7 +163,7 @@ def multi_head_attention_forward(
     gate_score = None
     if use_headwise_gate or use_elementwise_gate:
         gate_score = F.linear(query, gate_proj_weight, gate_proj_bias)
-        
+
         if use_headwise_gate:
             gate_score = gate_score.view(*batch_shape, tgt_len, num_heads)
             gate_score = gate_score.transpose(-2, -3).unsqueeze(-1)  # [batch_shape, num_heads, tgt_len, 1]
@@ -199,26 +199,26 @@ def multi_head_attention_forward(
             # print(gate_score_left.shape)
         # print(q_left.shape, k_left.shape, v_left.shape)
         attn_left = sdpa_with_flattened_batch(q_left, k_left, v_left, dropout_p=dropout_p)
-        
+
         if gate_score_left is not None:
             attn_left = attn_left * torch.sigmoid(gate_score_left)
-        
+
         attn_left = attn_left.transpose(-3, -2).contiguous().view(*batch_shape, cut_pos, embed_dim)
         attn_output[..., :cut_pos, :] = F.linear(attn_left, out_proj_weight, out_proj_bias)
 
         # Process right segment (tokens after cut_pos attending to tokens before cut_pos)
         if cut_pos < tgt_len:
             q_right = q[..., cut_pos:, :]  # (batch_shape, nh, tgt_len - cut_pos, hs)
-            
+
             gate_score_right = None
             if gate_score is not None:
                 gate_score_right = gate_score[..., cut_pos:, :]
-            
+
             attn_right = sdpa_with_flattened_batch(q_right, k_left, v_left, dropout_p=dropout_p)
-            
+
             if gate_score_right is not None:
                 attn_right = attn_right * torch.sigmoid(gate_score_right)
-            
+
             attn_right = attn_right.transpose(-3, -2).contiguous().view(*batch_shape, tgt_len - cut_pos, embed_dim)
             attn_output[..., cut_pos:, :] = F.linear(attn_right, out_proj_weight, out_proj_bias)
     else:
@@ -255,11 +255,11 @@ def multi_head_attention_forward(
                 attn_mask = attn_mask + key_padding_mask
 
         attn_output = sdpa_with_flattened_batch(q, k, v, attn_mask, dropout_p)  # (..., nh, tgt_len, hs)
-        
+
 
         if gate_score is not None:
             attn_output = attn_output * torch.sigmoid(gate_score)
-        
+
         # Reshape and project output
         attn_output = attn_output.transpose(-3, -2).contiguous().view(*batch_shape, tgt_len, embed_dim)
         attn_output = F.linear(attn_output, out_proj_weight, out_proj_bias)  # (batch_shape, tgt_len, E)

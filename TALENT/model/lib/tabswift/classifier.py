@@ -12,8 +12,6 @@ from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_is_fitted
 from sklearn.preprocessing import LabelEncoder
 
-from huggingface_hub import hf_hub_download
-
 from TALENT.model.lib.sklearn_compat import validate_data
 from sklearn.preprocessing import QuantileTransformer
 from .preprocessing import TransformToNumerical, EnsembleGenerator
@@ -24,7 +22,7 @@ warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
 
 class TabSwiftClassifier(ClassifierMixin, BaseEstimator):
     """
-    
+
     Parameters
     ----------
     n_estimators : int, default=32
@@ -74,7 +72,7 @@ class TabSwiftClassifier(ClassifierMixin, BaseEstimator):
         be slower.
 
     model_path : Optional[str | Path] = None
-        Path to the pre-trained model checkpoint file. 
+        Path to the pre-trained model checkpoint file.
 
     allow_auto_download: bool = True
         Whether to allow automatic download if the pretrained checkpoint cannot be found at the
@@ -181,8 +179,8 @@ class TabSwiftClassifier(ClassifierMixin, BaseEstimator):
 
         repo_id = "LAMDA-Tabular/TabSwift"
         filename = "swift.ckpt"
-        # model_path = self.model_path
         if self.model_path is None:
+            from huggingface_hub import hf_hub_download
             model_path = hf_hub_download(repo_id=repo_id, filename=filename)
             checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
         else:
@@ -196,6 +194,7 @@ class TabSwiftClassifier(ClassifierMixin, BaseEstimator):
                 checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
             else:
                 if self.allow_auto_download:
+                    from huggingface_hub import hf_hub_download
                     model_path.parent.mkdir(parents=True, exist_ok=True)
                     hf_hub_download(repo_id=repo_id, filename=filename, local_dir=model_path.parent)
                     checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
@@ -244,7 +243,7 @@ class TabSwiftClassifier(ClassifierMixin, BaseEstimator):
         # 1. 分位数变换 (强制正态化，为 PCA 扫清分布障碍)
         if is_fitting:
             self.quantile_transformer_ = QuantileTransformer(
-                output_distribution='normal', 
+                output_distribution='normal',
                 random_state=self.random_state,
                 n_quantiles=min(n_samples, 1000)
             )
@@ -265,7 +264,7 @@ class TabSwiftClassifier(ClassifierMixin, BaseEstimator):
             # M=torch.zeros_like 因为我们已经手动减过均值了
             # U, S, V = torch.svd_lowrank(X_centered, q=target_dim, M=torch.zeros_like(self.pca_input_mean_))
             U, S, V = torch.svd_lowrank(X_centered, q=target_dim)
-            
+
             # 符号对齐 (SVD Flip) 确保推理稳定性
             max_abs_cols = torch.argmax(torch.abs(U), dim=0)
             signs = torch.sign(U[max_abs_cols, range(U.shape[1])])
@@ -278,12 +277,12 @@ class TabSwiftClassifier(ClassifierMixin, BaseEstimator):
         if is_fitting:
             self.final_mean_ = X_reduced.mean(dim=0)
             self.final_var_ = X_reduced.var(dim=0, unbiased=False)
-        
+
         eps = 1e-6
         X_out = (X_reduced - self.final_mean_) / torch.sqrt(self.final_var_ + eps)
 
         return X_out.detach().cpu().numpy()
-    
+
     def fit(self, X, y):
         """Fit the classifier to training data.
 
@@ -328,7 +327,7 @@ class TabSwiftClassifier(ClassifierMixin, BaseEstimator):
             self.device_ = self.device
         self._load_model()
         self.model_.to(self.device_)
-        
+
         X = self._apply_dimensionality_transform(X, is_fitting=True)
         self.y_encoder_ = LabelEncoder()
         y = self.y_encoder_.fit_transform(y)

@@ -52,6 +52,7 @@ Some methods in TALENT require additional dependencies for specific tasks. If yo
   - ``ftfm``: ``pip install "ftfm @ git+https://github.com/machinelearningnuremberg/ftfm-official.git@7e5e237daa26ef20f0faec1650d000b04de5122e"``. Classification only. Downloads the `FTFM weights <https://huggingface.co/josifgrabocka/ftfm>`__ (CC BY-NC 4.0) at a pinned revision.
   - ``tabdpt_turbo``: ``pip install "tabdpt==1.2.*"``. Use a separate environment from ``tabdpt_v1_3``.
   - ``iltm``: ``pip install "iltm>=0.1.8"``. The backend downloads the `iLTM weights <https://huggingface.co/dbonet/iLTM>`__ (Apache 2.0).
+  - ``tabswift``: ``pip install psutil``. The bundled code uses it to check memory availability.
 
   Check the selected method's weight source with ``TALENT.get_method_spec(name).weights``. The adapters for TabPFN v2, Real-TabPFN, TabICL, Mitra, Mitra-v2, LimiX and TabSwift fetch their checkpoints from the Hugging Face Hub when they are not bundled, which needs ``huggingface_hub`` (listed in ``requirements.txt``). TabPFN v2.5 / v2.6 / v3 / 3.5 require accepting the model license once (set ``TABPFN_TOKEN`` on headless machines). On machines without internet access, run each model once on a connected machine and reuse the caches (``HF_HOME`` with ``HF_HUB_OFFLINE=1``, ``TABPFN_MODEL_CACHE_DIR``, ``TALENT_CACHE_DIR``).
 

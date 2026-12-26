@@ -254,7 +254,7 @@ class MultiheadAttention(nn.MultiheadAttention):
             self.attn_gate = nn.Linear(embed_dim, num_heads)
         if use_elementwise_gate:
             self.attn_gate = nn.Linear(embed_dim, embed_dim)
-    
+
     def forward(
         self,
         query: Tensor,
@@ -465,4 +465,3 @@ class MultiheadAttentionBlock(nn.TransformerEncoderLayer):
     def _ff_block(self, x: Tensor) -> Tensor:
         x = self.linear2(self.dropout(self.activation(self.linear1(x))))
         return self.dropout2(x)
-

@@ -15,9 +15,9 @@ The Explainable Boosting Machine learns one shape function per feature and per s
    :noindex:
 
    EBM method for classification and regression tasks.
-   
+
    **Key Features:**
-   
+
    - Uses ExplainableBoostingClassifier for classification and ExplainableBoostingRegressor for regression
    - Inherits from the NativeCategoricalMethod class
    - Supports binary and multiclass classification
@@ -27,67 +27,67 @@ The Explainable Boosting Machine learns one shape function per feature and per s
 
    .. method:: __init__(args, is_regression)
       :noindex:
-      
+
       Initialize the EBM method.
-      
+
       **Parameters:**
-      
+
       * **args** (*object*) -- Configuration arguments containing model settings
       * **is_regression** (*bool*) -- Whether the task is regression (True) or classification (False)
 
    .. method:: construct_model(model_config=None)
       :noindex:
-      
+
       Construct the EBM model instance.
-      
+
       **Parameters:**
-      
+
       * **model_config** (*dict, optional*) -- Model configuration parameters for EBM
-      
+
       **Model Creation:**
-      
+
       - For classification: creates `ExplainableBoostingClassifier`
       - For regression: creates `ExplainableBoostingRegressor`
 
    .. method:: fit(data, info, train=True, config=None)
       :noindex:
-      
+
       Train the EBM model on the provided data.
-      
+
       **Parameters:**
-      
+
       * **data** (*tuple*) -- Tuple containing (N, C, y) where N is numerical features, C is categorical features, y is labels
       * **info** (*dict*) -- Dataset information
       * **train** (*bool, default=True*) -- Whether to train the model or just load from checkpoint
       * **config** (*dict, optional*) -- Additional configuration parameters
-      
+
       **Returns:**
-      
+
       * **time_cost** (*float*) -- Training time in seconds
-      
+
       **Training Process:**
-      
+
       1. **Data Preprocessing:** Handles missing values and builds a DataFrame with string categories
       2. **Model Training:** Fits the model to the training partition. Every outer bag holds out part of it for early stopping, so the validation partition is only used to score tuning trials
       3. **Model Saving:** Saves the trained model to disk for later use
 
    .. method:: predict(data, info, model_name)
       :noindex:
-      
+
       Make predictions using the trained EBM model.
-      
+
       **Parameters:**
-      
+
       * **data** (*tuple*) -- Tuple containing (N, C, y) where N is numerical features, C is categorical features, y is labels
       * **info** (*dict*) -- Dataset information
       * **model_name** (*str*) -- Name of the model for saving/loading
-      
+
       **Returns:**
-      
+
       A tuple ``(metric_values, metric_names, predictions)``. The predictions contain class probabilities or regression values in the original target units.
-      
+
       **Prediction Process:**
-      
+
       1. **Data Preprocessing:** Applies same preprocessing as training data
       2. **Model Loading:** Loads the trained EBM model
       3. **Prediction:** Generates predictions using the fitted model

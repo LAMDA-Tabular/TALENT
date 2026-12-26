@@ -476,7 +476,7 @@ Use the method ID in `TALENT.run()`, `run_from_dataset()` or the deep-method CLI
 | `firepfn` | `pip install "FirePFN>=0.0.3"` (Python 3.12+, CUDA) | Classification only. Loads [`fire-pfn.ckpt`](https://huggingface.co/LUHAI/FirePFN) (BSD 3-Clause, encoder under OpenMDW 1.1). |
 | `ftfm` | `pip install "ftfm @ git+https://github.com/machinelearningnuremberg/ftfm-official.git@7e5e237daa26ef20f0faec1650d000b04de5122e"` | Classification only. Loads the [FTFM weights](https://huggingface.co/josifgrabocka/ftfm) (CC BY-NC 4.0). |
 | `tabdpt_turbo` | `pip install "tabdpt==1.2.*"` | Uses [Layer 6's 1.2 weights](https://huggingface.co/Layer6/TabDPT). It cannot share an environment with `tabdpt_v1_3`, which needs another backend version. |
-| `tabswift` | None, the code is bundled | Loads one [checkpoint](https://huggingface.co/LAMDA-Tabular/TabSwift) for both tasks (MIT). |
+| `tabswift` | `pip install psutil huggingface_hub` | The code is bundled. Only downloads require `huggingface_hub`. Both tasks use one [checkpoint](https://huggingface.co/LAMDA-Tabular/TabSwift) for both tasks (MIT). |
 | `iltm` | `pip install "iltm>=0.1.8"` | Downloads the [iLTM weights](https://huggingface.co/dbonet/iLTM) (Apache 2.0) and fine-tunes them on each dataset. |
 
 These entries accept `config["general"]["model_path"]` for local inference. LimiX, TabDPT, both Lattice variants, TabAbax, FirePFN, TabSwift and iLTM expect a checkpoint file. Seldon, Inpriora, TabPOINT, LightPFN, TabSil, TabH2O, RefineICL-2 and FTFM expect a directory. TabDPT also accepts its native `model_weight_path` spelling.

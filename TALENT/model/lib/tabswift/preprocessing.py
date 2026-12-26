@@ -1052,4 +1052,3 @@ class EnsembleGenerator_Reg(TransformerMixin, BaseEstimator):
             data[norm_method] = (np.stack(X_ensemble, axis=0), np.stack(y_ensemble, axis=0))
 
         return data
-
