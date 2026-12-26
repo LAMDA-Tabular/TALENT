@@ -680,7 +680,7 @@ For CPU runs, install `faiss-cpu` and pass `device="cpu"` to the Python API.
 
 ## 🗂️ Benchmark Datasets
 
-Datasets are available at [Google Drive](https://drive.google.com/drive/folders/1j1zt3zQIo8dO6vkO-K-WE6pSrl71bf0z?usp=drive_link).
+Download the 300 benchmark datasets from [Hugging Face](https://huggingface.co/datasets/LAMDA-Tabular/TALENT/resolve/main/dataset-latest.zip?download=true) or [Google Drive](https://drive.google.com/file/d/1Rr2uZsZzabshoa0KX0uCne-qMWFpbyAo/view?usp=sharing).
 
 ### 📂 How to Place Datasets
 
