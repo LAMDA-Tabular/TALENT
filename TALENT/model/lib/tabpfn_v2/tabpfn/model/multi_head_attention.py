@@ -579,7 +579,8 @@ class MultiHeadAttention(torch.nn.Module):
 
         use_flash_attention = (
             HAVE_FLASH_ATTN
-            and torch.cuda.is_available()
+            and q.is_cuda and k.is_cuda and v.is_cuda
+            and d_k == d_v
             and q.dtype == k.dtype == v.dtype == torch.float16
         )
 
@@ -664,14 +665,6 @@ class MultiHeadAttention(torch.nn.Module):
                     deterministic=False,
                 )
             else:
-                assert d_k <= d_v, (
-                    "This requirement is here for safety but not strictly necessary."
-                    "Needs testing/coding to remove."
-                )
-                if d_k < d_v:
-                    k = torch.nn.functional.pad(k, d_v - d_k)
-                    q = torch.nn.functional.pad(v, d_v - d_k)
-                    d_k_ = d_v
                 k = MultiHeadAttention.broadcast_kv_across_heads(
                     k,
                     share_kv_across_n_heads,
@@ -681,8 +674,8 @@ class MultiHeadAttention(torch.nn.Module):
                     share_kv_across_n_heads,
                 )
                 attention_head_outputs = flash_attn_unpadded_func(  # type: ignore
-                    q.reshape(batch_size * seqlen_q, nhead, d_k_),  # type: ignore
-                    k.reshape(batch_size * seqlen_kv, nhead, d_k_),  # type: ignore
+                    q.reshape(batch_size * seqlen_q, nhead, d_k),  # type: ignore
+                    k.reshape(batch_size * seqlen_kv, nhead, d_k),  # type: ignore
                     v.reshape(batch_size * seqlen_kv, nhead, d_v),
                     get_seqlen_cumsums(batch_size, seqlen_q, q.device),
                     get_seqlen_cumsums(batch_size, seqlen_kv, k.device),

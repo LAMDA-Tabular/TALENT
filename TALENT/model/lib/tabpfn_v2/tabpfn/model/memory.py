@@ -265,9 +265,8 @@ class MemoryUsageEstimator:
                 )
 
         elif device.type.startswith("cuda"):
-            t = torch.cuda.get_device_properties(0).total_memory
-            torch.cuda.memory_reserved(0)
-            a = torch.cuda.memory_allocated(0)
+            t = torch.cuda.get_device_properties(device).total_memory
+            a = torch.cuda.memory_allocated(device)
             free_memory = t - a  # free inside reserved
         elif device.type.startswith("mps"):
             # It seems like we would want to use the following functions:

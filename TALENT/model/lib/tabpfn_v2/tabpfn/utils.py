@@ -658,7 +658,7 @@ def _cdf(logits: torch.Tensor, borders: torch.Tensor, ys: torch.Tensor) -> torch
     prob_left_of_bucket = prob_so_far.gather(index=y_buckets, dim=-1)
 
     bucket_widths = borders[1:] - borders[:-1]
-    share_of_bucket_left = ys - borders[y_buckets] / bucket_widths[y_buckets]
+    share_of_bucket_left = (ys - borders[y_buckets]) / bucket_widths[y_buckets]
     share_of_bucket_left = share_of_bucket_left.clamp(0.0, 1.0)
 
     prob_in_bucket = probs.gather(index=y_buckets, dim=-1) * share_of_bucket_left
@@ -773,14 +773,13 @@ def _transform_borders_one(
                 broken_mask=broken_mask,
             )
 
-    _repair_borders(borders_t, inplace=True)
-
     reversed_order = np.arange(len(borders_t) - 1, -1, -1)
     descending_borders = (np.argsort(borders_t) == reversed_order).all()
     if descending_borders:
-        borders_t = borders_t[::-1]
+        borders_t = borders_t[::-1].copy()
         logit_cancel_mask = (
-            logit_cancel_mask[::-1] if logit_cancel_mask is not None else None
+            logit_cancel_mask[::-1].copy() if logit_cancel_mask is not None else None
         )
 
+    _repair_borders(borders_t, inplace=True)
     return logit_cancel_mask, descending_borders, borders_t

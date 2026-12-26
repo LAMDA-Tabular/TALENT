@@ -630,13 +630,7 @@ class VariableNumFeaturesEncoderStep(SeqEncStep):
             A tuple containing the transformed tensor of shape (seq_len, batch_size, num_features).
         """
         if x.shape[2] == 0:
-            return torch.zeros(
-                x.shape[0],
-                x.shape[1],
-                self.num_features,
-                device=x.device,
-                dtype=x.dtype,
-            )
+            return (x.new_zeros(x.shape[0], x.shape[1], self.num_features),)
         if self.normalize_by_used_features:
             if self.normalize_by_sqrt:
                 # Verified that this gives indeed unit variance with appended zeros
