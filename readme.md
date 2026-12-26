@@ -79,6 +79,8 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 
 ## 📰 What's New
 
+- [2026-12] Added **[TabPOINT](https://github.com/rgklab/tabpoint)**, **[LightPFN 2](https://github.com/GioOtto/LightPFN)**, **[TabPFN-2.6](https://huggingface.co/Prior-Labs/tabpfn_2_6)**, **[TabSil 1.5](https://github.com/Aiden-Jeon/tabsil)**, **[TabH2O](https://huggingface.co/h2oai/tabh2o-v1.1)**, **[RefineICL-2](https://huggingface.co/inclusionAI/LingSante-Pulse-RefineICL-2)**, **[FirePFN](https://github.com/LUH-AI/FirePFN)**, **[FTFM](https://github.com/machinelearningnuremberg/ftfm-official)**, **TabDPT-Turbo**, **[TabSwift](https://github.com/LAMDA-Tabular/TabSwift)**, **[iLTM](https://github.com/AI-sandbox/iLTM)** and **[TabPack](https://github.com/yandex-research/tabpack)**, together with twelve classical methods: the glass-box models **[EBM](https://github.com/interpretml/interpret)**, **[APLR](https://github.com/ottenbreit-data-science/aplr)**, **[FIGS](https://github.com/csinva/imodels)** and **[Scorecard](https://github.com/guillermo-navas-palencia/optbinning)**, **[ChimeraBoost](https://github.com/bbstats/chimeraboost)**, **[NGBoost](https://github.com/stanfordmlgroup/ngboost)**, Decision Tree, Extra Trees, AdaBoost, HistGradientBoosting, Elastic Net and LDA.
+
 - [2026-12] 🚀 **We’ve released [TabKit](https://github.com/LAMDA-Tabular/TabKit), a unified framework for tabular foundation models, supporting 30 models and 36 variants!** Switch between Lattice, TabPFN, TabICL, Kumo and more by changing just the model name. [Quickstart](https://github.com/LAMDA-Tabular/TabKit#quickstart) · [Supported Models](https://github.com/LAMDA-Tabular/TabKit/blob/main/docs/models.md)
 
 - [2026-12] Added **[Lattice and Lattice-tiny](https://github.com/hachure-ai/Lattice)** and **[TabAbax](https://github.com/tababax-research/TabAbax)** for local classification and regression. The **[TALENT Leaderboard](https://huggingface.co/spaces/LAMDA-Tabular/TALENT-leaderboard)** is live. Updated the [training-row defaults](#training-rows-and-prediction-context) for TabPFN v2.5 and Mitra-v2, added optional fixed-configuration evaluation with `val_fraction=0`, kept the standard single-split workflow independent of CV, and improved compatibility with newer NumPy and scikit-learn versions. Narrowed XGBoost's default `min_child_weight` search to avoid trials that preclude tree splits, and enabled row subsampling in LightGBM's default search.
@@ -86,11 +88,11 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 - [2026-11] Added opt-in [cross-validation](#cross-validation), [cross-fold Optuna tuning and resumable studies](#tuning-across-folds-and-resuming-a-run), and separate fit, search, and prediction timing. Added Seldon, Seldon-mini, Inpriora, LimiX-2-1016, TabDPT 1.3, and explicit Causilo 1.0 and 1.5 entries. Fixed GrowNet's classification training.
 
 - [2026-10]🌟 Add the September 2026 wave of tabular foundation models: **[TabPFN-3.5](https://github.com/PriorLabs/TabPFN)**, **[LimiX-2](https://github.com/limix-ldm-ai/LimiX)**, **[NVIDIA Kumo Tabular](https://github.com/NVIDIA/structured-data-models)**, **[Mitra-v2](https://arxiv.org/abs/2609.04540)**, **[Causilo](https://github.com/nums-ai/causilo)**, **[Xiaomi-TabLDM](https://github.com/xiaomi-research/xiaomi-tabldm)** and **[EXAONE-Tabular](https://github.com/LGAI-Research/EXAONE-Tabular)**. The new adapters document their weight sources and supported options; `tabpfn_v3` now pins the TabPFN-3 checkpoint (`tabpfn>=9.0` changed the package default to TabPFN-3.5).
-- [2026-08]🌟 Add **[TRC](https://arxiv.org/abs/2603.16569)** (TPAMI 2026), a post-hoc representation corrector that trains and freezes an FT-Transformer backbone before learning representation re-estimation and light-space mapping.
 
 <details>
 <summary>Show earlier updates</summary>
 
+- [2026-08]🌟 Add **[TRC](https://arxiv.org/abs/2603.16569)** (TPAMI 2026), a post-hoc representation corrector that trains and freezes an FT-Transformer backbone before learning representation re-estimation and light-space mapping.
 - [2026-07]🌟 Add **[TabFM](https://github.com/google-research/tabfm)** (Google Research, zero-shot tabular foundation model) as an optional method via `pip install -U "tabfm[pytorch]"`.
 - [2026-06]🌟 Add **[TabPFN v2.5](https://arxiv.org/abs/2511.08667)** (PriorLabs, Nov 2025) and **[TabDPT](https://github.com/layer6ai-labs/TabDPT-inference)** (Layer 6 AI, ICL + retrieval). TALENT now ships the full TabPFN family (v1, v2, v2.5, v3) plus TabDPT alongside the other tabular foundation models.
 - [2026-06]🌟 Evaluation improvements: **calibration metrics** (Brier, ECE) are now reported by default for every classifier, **decision thresholds** can optionally be tuned on the validation set for binary classification (used for Accuracy/F1/Precision/Recall; threshold-independent metrics like AUC/LogLoss/Brier/ECE are unaffected), and `RunResult` exposes a uniform `predict_proba`/`predict_labels` interface regardless of whether the underlying method natively returns logits or probabilities. Bundled checkpoints are now resolved via `importlib.resources` so methods work from any working directory.
@@ -171,7 +173,7 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 40. **[xRFM](https://arxiv.org/abs/2508.10053)**: A tabular model that combines RFMs with an adaptive tree structure, enabling it to learn features local to data subsets and scale log-linearly with the number of samples.
 41. **[TabPFN v3](https://github.com/PriorLabs/TabPFN)**: TabPFN v3 (PriorLabs 2026), with native context up to ~1M rows × 200 features, 160-class support, and an optional thinking mode. Requires `pip install -U 'tabpfn>=8.0.0'`.
 42. **[TabICL v2](https://github.com/soda-inria/tabicl)**: TabICL v2 (ICML 2026), now supporting both classification and regression (via `TabICLRegressor`), with native quantile regression. Requires `pip install -U 'tabicl>=2.0.0'`.
-43. **[TabPFN v2.5](https://arxiv.org/abs/2511.08667)**: TabPFN v2.5 (PriorLabs, Nov 2025), the intermediate release between v2 and v3. Prior Labs lists up to 100,000 training rows for the local model. Requires `pip install -U 'tabpfn>=8.0.0'`.
+43. **[TabPFN v2.5](https://arxiv.org/abs/2511.08667)**: TabPFN v2.5 (PriorLabs, Nov 2025), the intermediate release between v2 and v3. TALENT supplies at most 50,000 training rows by default. Requires `pip install -U 'tabpfn>=8.0.0'`.
 44. **[TabDPT](https://github.com/layer6ai-labs/TabDPT-inference)**: A tabular foundation model from Layer 6 AI that combines in-context learning with retrieval and self-supervised pre-training on real data, removing fixed context-size limits. Requires `pip install -U tabdpt`.
 45. **[TabFM](https://github.com/google-research/tabfm)**: Google's zero-shot tabular foundation model for classification and regression, using in-context learning over training rows as context. Requires `pip install -U "tabfm[pytorch]"`; the upstream model weights use the TabFM Non-Commercial License.
 46. **[TRC](https://arxiv.org/abs/2603.16569)**: A post-hoc Tabular Representation Corrector that freezes a trained backbone, learns to remove representation shift, and maps corrected representations into a compact light-embedding space.
@@ -184,6 +186,30 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 53. **[LimiX-2](https://github.com/limix-ldm-ai/LimiX)**: The 400M-parameter successor of LimiX (StableAI, Sep 2026) for classification (2-10 classes) and regression. Requires Python >= 3.12 and `pip install git+https://github.com/limix-ldm-ai/LimiX.git`; the weights use the StableAI LimiX Non-Commercial License.
 54. **[Lattice](https://github.com/hachure-ai/Lattice)**: Pretrained in-context classification and regression on CPU or CUDA. Select `lattice` for the ~38M model and `lattice_tiny` for the ~10M model.
 55. **[TabAbax](https://arxiv.org/abs/2611.00562)**: A tabular foundation model for local classification and regression. Use `tababax` with the [optional backend and pretrained checkpoints](#selecting-a-foundation-model-release).
+56. **[TabPOINT](https://github.com/rgklab/tabpoint)**: An in-context model from the University of Toronto with one checkpoint for classification and regression. Use `tabpoint` with the [optional backend and gated weights](#selecting-a-foundation-model-release).
+57. **[LightPFN 2](https://github.com/GioOtto/LightPFN)**: A compact in-context model for classification and regression, designed for large training tables. Use `lightpfn` with the [optional backend](#selecting-a-foundation-model-release).
+58. **[TabPFN-2.6](https://huggingface.co/Prior-Labs/tabpfn_2_6)**: TabPFN v2.6 (PriorLabs, 2026), the release between v2.5 and v3. Use `tabpfn_v2_6`. Requires `pip install -U 'tabpfn>=8.0.0'`.
+59. **[TabSil 1.5](https://github.com/Aiden-Jeon/tabsil)**: An in-context model with one checkpoint for classification (up to 160 classes) and regression. Use `tabsil` with the [optional backend](#selecting-a-foundation-model-release).
+60. **[TabH2O](https://huggingface.co/h2oai/tabh2o-v1.1)**: H2O.ai's tabular foundation model, with one checkpoint for classification and regression. Use `tabh2o` with the [optional backend](#selecting-a-foundation-model-release).
+61. **[RefineICL-2](https://huggingface.co/inclusionAI/LingSante-Pulse-RefineICL-2)**: An in-context model for classification and regression with an optional thinking stage. Use `refineicl_v2` with the [optional backend](#selecting-a-foundation-model-release).
+62. **[FirePFN](https://arxiv.org/abs/2612.05628)**: An in-context classifier with kernels written in Triton. Use `firepfn` with the [optional backend](#selecting-a-foundation-model-release) on a CUDA GPU.
+63. **[FTFM](https://github.com/machinelearningnuremberg/ftfm-official)**: A tabular foundation model for classification. Use `ftfm` with the [optional backend](#selecting-a-foundation-model-release).
+64. **[TabDPT-Turbo](https://openreview.net/pdf?id=Y00pwFyrHR)**: The 1.2 release of TabDPT, which shares one subsampled context across all queries. Use `tabdpt_turbo` with the [optional backend](#selecting-a-foundation-model-release).
+65. **[TabSwift](https://github.com/LAMDA-Tabular/TabSwift)**: A tabular foundation model from LAMDA (ICML 2026) with one checkpoint for classification and regression. The code is bundled. Use `tabswift`.
+66. **[iLTM](https://arxiv.org/abs/2511.15941)**: A pretrained hypernetwork combined with tree embeddings and retrieval, fine-tuned on each dataset. Use `iltm` with the [optional backend](#selecting-a-foundation-model-release).
+67. **[TabPack](https://arxiv.org/abs/2607.05380)**: Trains many MLPs with sampled hyperparameters in parallel and combines them in a greedy ensemble. Use `tabpack`. Requires `pip install "tabpackage[sklearn]==0.0.2.dev0"`.
+68. **[Extra Trees](https://doi.org/10.1007/s10994-006-6226-1)**: An ensemble of trees grown with randomly drawn split thresholds. Use `ExtraTrees`.
+69. **[EBM](https://github.com/interpretml/interpret)**: The Explainable Boosting Machine, an additive glass-box model with pairwise interactions. Use `ebm`. Requires `pip install "interpret>=0.7"`.
+70. **[APLR](https://github.com/ottenbreit-data-science/aplr)**: Automatic Piecewise Linear Regression, a boosted sum of piecewise linear terms that stays interpretable at low interaction levels. Use `aplr`. Requires `pip install "aplr>=10.26.0"`.
+71. **[ChimeraBoost](https://github.com/bbstats/chimeraboost)**: Gradient boosting with oblivious trees and ordered target statistics for categorical features. Use `chimeraboost`. Requires `pip install "chimeraboost>=0.30.0"`.
+72. **[Decision Tree](https://scikit-learn.org/stable/modules/tree.html)**: A single classification or regression tree. Small trees can be read as a set of rules. Use `DecisionTree`.
+73. **[Elastic Net](https://doi.org/10.1111/j.1467-9868.2005.00503.x)**: Linear regression with L1 and L2 penalties, including ridge and lasso as special cases. Regression only. Use `ElasticNet`.
+74. **[LDA](https://doi.org/10.1111/j.1469-1809.1936.tb02137.x)**: Linear discriminant analysis with a shrunken covariance estimate. Classification only. Use `LDA`.
+75. **[AdaBoost](https://doi.org/10.1006/jcss.1997.1504)**: Boosting that reweights the training rows after every weak learner. Use `AdaBoost`.
+76. **[HistGradientBoosting](https://scikit-learn.org/stable/modules/ensemble.html#histogram-based-gradient-boosting)**: scikit-learn's histogram-based gradient boosting. Use `HistGradientBoosting`.
+77. **[FIGS](https://arxiv.org/abs/2201.11931)**: Fast Interpretable Greedy-Tree Sums, a sum of a few shallow trees with a limited total number of rules. Use `figs`. Requires `pip install "imodels>=3.0.4"`.
+78. **[Scorecard](https://github.com/guillermo-navas-palencia/optbinning)**: A credit scorecard that fits logistic regression to weight-of-evidence bins and reports points per bin. Binary classification and regression only. Use `scorecard`. Requires `pip install "optbinning>=1.1.0"` (Python 3.11+).
+79. **[NGBoost](https://arxiv.org/abs/1910.03225)**: Natural gradient boosting that predicts a full distribution. Use `ngboost`. Requires `pip install "ngboost>=0.7.1"`.
 
 🔧 If you want to check the **default hyperparameters and hyperparameter search spaces** of all methods, please visit:  
 👉 [https://6sy666.github.io/TALENT-Configs/](https://6sy666.github.io/TALENT-Configs/)
@@ -431,7 +457,7 @@ Completed trials and recorded candidate failures count toward `n_trials`. An aba
 
 #### Selecting a foundation model release
 
-Use the method ID in `TALENT.run()`, `run_from_dataset()` or the deep-method CLI. Each entry below supports classification and regression. Install only the backend you intend to use.
+Use the method ID in `TALENT.run()`, `run_from_dataset()` or the deep-method CLI. Each entry below supports classification and regression, except `firepfn` and `ftfm`, which support classification only. Install only the backend you intend to use.
 
 | Method ID | Optional backend | Weights and configuration |
 |---|---|---|
@@ -441,12 +467,31 @@ Use the method ID in `TALENT.run()`, `run_from_dataset()` or the deep-method CLI
 | `seldon`, `seldon_mini` | `pip install "neuralk-oss>=0.3.0"` | Local SDK inference with [Seldon](https://huggingface.co/Neuralk-AI/seldon) or [Seldon-mini](https://huggingface.co/Neuralk-AI/seldon-mini). Obtain access to the gated weights or supply a local model directory. |
 | `lattice`, `lattice_tiny` | `pip install "hachure-lattice>=1.0.1"` (Python 3.10+, PyTorch 2.9+) | Downloads the task-specific `cls.ckpt` or `reg.ckpt` at revision `v1.0.1` for [Lattice](https://huggingface.co/hachure-ai/Lattice/tree/v1.0.1) or [Lattice-tiny](https://huggingface.co/hachure-ai/Lattice-tiny/tree/v1.0.1). The weights are licensed CC BY-NC 4.0. |
 | `tababax` | `pip install "tababax @ git+https://github.com/tababax-research/TabAbax.git@1de24dd94ab40dc7671543c5c1575f7c8b908be0"` | Loads the task-specific [TabAbax checkpoint](https://huggingface.co/tababax-ai/TabAbax/tree/039e4f239d06a4d631e38c15bc23ef195ed8cf79) (CC BY-NC 4.0). Set `general.revision` to select a different revision. |
+| `tabpoint` | `pip install "tabpoint @ git+https://github.com/rgklab/tabpoint.git@babf3efe0c4e9ca058ce8b571117621afa6087a6"` (PyTorch 2.10+) | Loads one [checkpoint](https://huggingface.co/kingofabs/tabpoint) for both tasks (CC BY-NC 4.0). The weights are gated, so accept the conditions and log in, or supply a local model directory. |
+| `lightpfn` | `pip install "lightpfn>=2.0.2,<3"` | Loads the task-specific [LightPFN 2 weights](https://huggingface.co/ueuegio/LightPFN) (Apache 2.0) at a pinned revision. Set `general.revision` to select a different revision. |
+| `tabpfn_v2_6` | `pip install -U "tabpfn>=8.0.0"` | Pins `ModelVersion.V2_6` and downloads the [TabPFN-2.6 weights](https://huggingface.co/Prior-Labs/tabpfn_2_6). Accept the Prior Labs license once and set `TABPFN_TOKEN` on headless machines. |
+| `tabsil` | `pip install "tabsil>=0.2.2"` | Loads one [checkpoint](https://huggingface.co/aiden-jeon/tabsil-1-5) for both tasks (Apache 2.0). |
+| `tabh2o` | `pip install "h2ofm>=0.43.1"` | Loads one [checkpoint](https://huggingface.co/h2oai/tabh2o-v1.1) for both tasks (H2O Non-Commercial License). |
+| `refineicl_v2` | `pip install "refineicl @ git+https://huggingface.co/inclusionAI/LingSante-Pulse-RefineICL-2@4794be330fa7b2c8b76c6100ffdc87688f8af3f2"` (Python 3.11–3.13, PyTorch 2.10–2.12) | Loads the task-specific [weights](https://huggingface.co/inclusionAI/LingSante-Pulse-RefineICL-2) (MITNC 1.0, non-commercial). |
+| `firepfn` | `pip install "FirePFN>=0.0.3"` (Python 3.12+, CUDA) | Classification only. Loads [`fire-pfn.ckpt`](https://huggingface.co/LUHAI/FirePFN) (BSD 3-Clause, encoder under OpenMDW 1.1). |
+| `ftfm` | `pip install "ftfm @ git+https://github.com/machinelearningnuremberg/ftfm-official.git@7e5e237daa26ef20f0faec1650d000b04de5122e"` | Classification only. Loads the [FTFM weights](https://huggingface.co/josifgrabocka/ftfm) (CC BY-NC 4.0). |
+| `tabdpt_turbo` | `pip install "tabdpt==1.2.*"` | Uses [Layer 6's 1.2 weights](https://huggingface.co/Layer6/TabDPT). It cannot share an environment with `tabdpt_v1_3`, which needs another backend version. |
+| `tabswift` | `pip install psutil huggingface_hub` | The code is bundled. Only downloads require `huggingface_hub`. Both tasks use one [checkpoint](https://huggingface.co/LAMDA-Tabular/TabSwift) for both tasks (MIT). |
+| `iltm` | `pip install "iltm>=0.1.8"` | Downloads the [iLTM weights](https://huggingface.co/dbonet/iLTM) (Apache 2.0) and fine-tunes them on each dataset. |
 
-These entries accept `config["general"]["model_path"]` for local inference. LimiX, TabDPT, both Lattice variants and TabAbax expect a checkpoint file. Seldon and Inpriora expect a directory. TabDPT also accepts its native `model_weight_path` spelling.
+These entries accept `config["general"]["model_path"]` for local inference. LimiX, TabDPT, both Lattice variants, TabAbax, FirePFN, TabSwift and iLTM expect a checkpoint file. Seldon, Inpriora, TabPOINT, LightPFN, TabSil, TabH2O, RefineICL-2 and FTFM expect a directory. TabDPT also accepts its native `model_weight_path` spelling.
 
 Both Lattice variants use eight ensemble members by default. Set `general.n_estimators` to change the ensemble size. They use TALENT's shared missing-value handling and pass categorical column indices to the Lattice estimator.
 
 TabAbax uses eight ensemble members by default, configurable via `general.n_estimators`. Its backend manages query batching and context subsampling. Set `general.context_subsample=False` to disable the backend's automatic context subsampling. Fitting prepares the context with frozen weights.
+
+TabPOINT averages a fixed number of views and has no `n_estimators` setting. Set `general.mode="fast"` to halve the views. By default the backend reads large tables with fewer views and rounds. Set `general.large_tables="full"` to use the full protocol there.
+
+LightPFN uses eight ensemble members by default, configurable via `general.n_estimators`. The backend subsamples training rows above a device-dependent limit and screens tables down to 500 columns. Set `general.max_context=None` and `general.max_features=None` to disable these limits.
+
+TabSil, TabH2O, FTFM, TabPFN-2.6 and iLTM use eight ensemble members by default, TabSwift uses 16 and FirePFN uses two. Set `general.n_estimators` to change this. RefineICL-2 has no such setting. It runs without its thinking stage unless you set `general.thinking=True`.
+
+iLTM and TabPack read further estimator options from `config["model"]`. Both use the validation partition for early stopping, and TabPack also needs it to select its ensemble. iLTM supports `tune=True` with the search space from its authors. TabPack samples hyperparameters inside one fit, so TALENT does not tune it.
 
 The LimiX 2.0 backend imports Triton even during CPU inference. On Windows, the local CPU checks used `triton-windows` for this dependency.
 With `ldm-limix` 2.0, setting `general.test_batch_size` explicitly to `None` lets the default full-query mode halve the query batch after a CUDA memory failure. The labelled context stays fixed. Use `general.test_batch_mode="fixed"` with a positive batch size to start with a cap. Set `general.require_full_ensemble=True` to raise an error if a resource fallback changes the feature pipeline or omits an ensemble member.
@@ -596,7 +641,7 @@ specify exactly which training rows to use.
 | --- | ---: | --- |
 | TabPFN v1 | 1,000 | The [authors' recommended range](https://arxiv.org/abs/2207.01848). The bundled implementation warns above 1,024. |
 | TabPFN v2 and Real-TabPFN v2 | 10,000 | The [local v2 release](https://docs.priorlabs.ai/models) and its [real-data checkpoint](https://huggingface.co/Prior-Labs/TabPFN-v2-clf). |
-| TabPFN v2.5 | 100,000 | [Current local model specifications](https://docs.priorlabs.ai/models). The [SDK](https://github.com/PriorLabs/TabPFN/blob/main/src/tabpfn/inference_config.py) also provides a more conservative 50,000-row pretraining guard. TALENT defaults to `ignore_pretraining_limits=True` for this adapter. |
+| TabPFN v2.5 and v2.6 | 50,000 each | The model cards ([v2.5](https://huggingface.co/Prior-Labs/tabpfn_2_5), [v2.6](https://huggingface.co/Prior-Labs/tabpfn_2_6)) recommend at most 50,000 rows. The [local model specifications](https://docs.priorlabs.ai/models) allow 100,000: set `general.sample_size` to use more rows. TALENT defaults to `ignore_pretraining_limits=True` for both adapters. |
 | TabPFN v3 and v3.5 | 1,000,000 each | [Prior Labs' local model specifications](https://docs.priorlabs.ai/models). Feasible combinations of rows and features depend on the version and available memory. |
 | Mitra v1 | 10,000 | [AutoGluon's v1 fit guard](https://auto.gluon.ai/stable/tutorials/tabular/tabular-foundational-models.html). TALENT's default prediction support is 8,192 rows. |
 | Mitra-v2 | Full fold | The [authors' release](https://huggingface.co/autogluon/mitra-finetune) specifies a prediction support budget of 16,384 rows for binary and 32,768 for multiclass and regression. TALENT uses these budgets in its zero-shot adapter and balances a sampled binary support. Set `general.max_samples_support` to change this budget for either Mitra version. |
@@ -616,7 +661,7 @@ A benchmark can evaluate more than 1,024 rows with that model. A smaller
 
 **Pre-trained weights.** Foundation models download their weights automatically on first use (from the Hugging Face Hub, or figshare for HyperFast) unless the checkpoint is bundled under `TALENT/model/models/`; `TALENT.get_method_spec(name).weights` states the source of each model. If loading the weights fails, the error names the source and the usual fixes:
 
-- TabPFN v2.5 / v3 / 3.5: accept the model license once; on headless machines, accept it on the [Prior Labs platform](https://docs.priorlabs.ai/models/accessing-model-weights) and set `TABPFN_TOKEN` (and `TABPFN_NO_BROWSER=1`).
+- TabPFN v2.5 / v2.6 / v3 / 3.5: accept the model license once; on headless machines, accept it on the [Prior Labs platform](https://docs.priorlabs.ai/models/accessing-model-weights) and set `TABPFN_TOKEN` (and `TABPFN_NO_BROWSER=1`).
 - Machines without internet access (e.g. cluster compute nodes): run each model once on a connected machine, then reuse the caches (`HF_HOME` with `HF_HUB_OFFLINE=1`, `TABPFN_MODEL_CACHE_DIR`, and `TALENT_CACHE_DIR` for HyperFast).
 - TabPTM: only the regression checkpoint is distributed; the classification checkpoint is not publicly available.
 - TabPTM's Bray–Curtis distance can be undefined for opposing standardized values. Check predictions for non-finite values when evaluating such data.

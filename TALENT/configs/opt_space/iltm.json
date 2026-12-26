@@ -1,0 +1,163 @@
+{
+    "iltm": {
+        "model": {
+            "checkpoint": [
+                "categorical",
+                [
+                    "cbrconcat",
+                    "xgbrconcat",
+                    "rtr"
+                ]
+            ],
+            "checkpoint_mix": [
+                "categorical",
+                [
+                    null,
+                    "default"
+                ]
+            ],
+            "n_ensemble": [
+                "categorical",
+                [
+                    8,
+                    12
+                ]
+            ],
+            "batch_size": [
+                "categorical",
+                [
+                    2048,
+                    4096
+                ]
+            ],
+            "finetuning_dropout": [
+                "categorical",
+                [
+                    0.0,
+                    0.15
+                ]
+            ],
+            "finetuning_batch_size": [
+                "categorical",
+                [
+                    1024,
+                    2048
+                ]
+            ],
+            "finetuning_optimizer": [
+                "categorical",
+                [
+                    "adamw",
+                    "lion"
+                ]
+            ],
+            "finetuning_lr_adamw": [
+                "loguniform",
+                0.00017,
+                0.00055
+            ],
+            "finetuning_lr_lion": [
+                "loguniform",
+                0.0002,
+                0.0015
+            ],
+            "scheduler_min_lr": [
+                "loguniform",
+                1e-07,
+                2e-06
+            ],
+            "gradient_clip_norm": [
+                "uniform",
+                0.5,
+                1.5
+            ],
+            "tree_n_estimators": [
+                "categorical",
+                [
+                    100,
+                    125,
+                    150,
+                    200
+                ]
+            ],
+            "tree_lr": [
+                "uniform",
+                0.05,
+                0.7
+            ],
+            "tree_max_depth": [
+                "categorical",
+                [
+                    4,
+                    5
+                ]
+            ],
+            "tree_min_samples_leaf": [
+                "categorical",
+                [
+                    1,
+                    4,
+                    12
+                ]
+            ],
+            "tree_l2_leaf_reg": [
+                "categorical",
+                [
+                    0.75,
+                    1.0,
+                    1.25,
+                    2.0,
+                    2.5,
+                    3.0
+                ]
+            ],
+            "tree_subsample": [
+                "categorical",
+                [
+                    0.56,
+                    0.63,
+                    0.71
+                ]
+            ],
+            "tree_feature_fraction": [
+                "categorical",
+                [
+                    0.65,
+                    0.81,
+                    0.99
+                ]
+            ],
+            "tree_gamma": [
+                "categorical",
+                [
+                    0.0,
+                    0.5
+                ]
+            ],
+            "retrieval_temperature": [
+                "uniform",
+                1.0,
+                2.0
+            ],
+            "clip_predictions": [
+                "categorical",
+                [
+                    false,
+                    true
+                ]
+            ],
+            "corr_select_k": [
+                "categorical",
+                [
+                    0,
+                    300,
+                    512,
+                    1024,
+                    2048
+                ]
+            ]
+        },
+        "training": {},
+        "general": {}
+    }
+}

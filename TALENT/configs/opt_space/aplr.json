@@ -1,0 +1,27 @@
+{
+    "aplr": {
+        "model": {
+            "penalty_for_interactions": [
+                "uniform",
+                0.0,
+                1.0
+            ],
+            "min_observations_in_split": [
+                "uniform",
+                0.2,
+                0.6
+            ],
+            "ridge_penalty": [
+                "uniform",
+                0.0,
+                0.01
+            ],
+            "max_interaction_level": [
+                "int",
+                0,
+                11
+            ]
+        },
+        "fit": {}
+    }
+}

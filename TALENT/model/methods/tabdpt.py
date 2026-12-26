@@ -112,21 +112,41 @@ class TabDPTMethod(SklearnFoundationMethod):
         return fn(X, **self._supported_kwargs(fn, self._predict_kwargs))
 
 
-class TabDPTv13Method(TabDPTMethod):
-    """Use the 1.3 architecture and its matching publisher checkpoint by default."""
+class _VersionedTabDPTMethod(TabDPTMethod):
+    """Use the architecture and matching publisher checkpoint of one tabdpt release series."""
 
     EAGER_CHECKPOINT_LOAD = True
+    METHOD_NAME = None
+    BACKEND_SERIES = None
+    CHECKPOINT = None
 
     def construct_model(self, model_config=None, cat_indices=None):
         try:
             backend_version = version("tabdpt")
         except PackageNotFoundError:
             backend_version = "uninstalled"
-        if backend_version.split(".")[:2] != ["1", "3"]:
+        if ".".join(backend_version.split(".")[:2]) != self.BACKEND_SERIES:
+            requirement = f"tabdpt=={self.BACKEND_SERIES}.*"
             raise ImportError(
-                f"tabdpt_v1_3 requires tabdpt==1.3.* (found {backend_version}). "
-                "Install it with: pip install 'tabdpt==1.3.*'"
+                f"{self.METHOD_NAME} requires {requirement} (found {backend_version}). "
+                f"Install it with: pip install '{requirement}'"
             )
         super().construct_model(model_config, cat_indices)
         if self.resolved_checkpoint is None:
-            self.resolved_checkpoint = "Layer6/TabDPT/tabdpt1_3.safetensors"
+            self.resolved_checkpoint = f"Layer6/TabDPT/{self.CHECKPOINT}"
+
+
+class TabDPTTurboMethod(_VersionedTabDPTMethod):
+    """TabDPT-Turbo, the 1.2 release that shares one subsampled context across queries."""
+
+    METHOD_NAME = "tabdpt_turbo"
+    BACKEND_SERIES = "1.2"
+    CHECKPOINT = "tabdpt1_2.safetensors"
+
+
+class TabDPTv13Method(_VersionedTabDPTMethod):
+    """TabDPT 1.3."""
+
+    METHOD_NAME = "tabdpt_v1_3"
+    BACKEND_SERIES = "1.3"
+    CHECKPOINT = "tabdpt1_3.safetensors"

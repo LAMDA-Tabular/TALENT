@@ -1,0 +1,34 @@
+{
+    "ExtraTrees": {
+        "model": {
+            "max_depth": [
+                "categorical",
+                [
+                    6,
+                    12,
+                    24,
+                    null
+                ]
+            ],
+            "max_features": [
+                "categorical",
+                [
+                    "sqrt",
+                    0.5,
+                    1.0
+                ]
+            ],
+            "min_samples_split": [
+                "int",
+                2,
+                10
+            ],
+            "min_samples_leaf": [
+                "int",
+                1,
+                10
+            ]
+        },
+        "fit": {}
+    }
+}

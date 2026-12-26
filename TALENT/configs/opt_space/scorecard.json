@@ -1,0 +1,27 @@
+{
+    "scorecard": {
+        "model": {
+            "max_n_prebins": [
+                "int",
+                10,
+                50
+            ],
+            "min_prebin_size": [
+                "loguniform",
+                0.01,
+                0.1
+            ],
+            "max_n_bins": [
+                "int",
+                3,
+                10
+            ],
+            "C": [
+                "loguniform",
+                0.0001,
+                10000.0
+            ]
+        },
+        "fit": {}
+    }
+}

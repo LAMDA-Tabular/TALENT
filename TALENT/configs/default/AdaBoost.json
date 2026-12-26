@@ -1,0 +1,8 @@
+{
+    "AdaBoost": {
+        "model": {
+            "n_estimators": 500
+        },
+        "fit": {}
+    }
+}

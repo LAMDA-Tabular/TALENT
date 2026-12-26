@@ -1,0 +1,23 @@
+{
+    "ElasticNet": {
+        "model": {
+            "alpha": [
+                "loguniform",
+                1e-05,
+                1.0
+            ],
+            "l1_ratio": [
+                "uniform",
+                0.0,
+                1.0
+            ],
+            "max_iter": [
+                "categorical",
+                [
+                    5000
+                ]
+            ]
+        },
+        "fit": {}
+    }
+}

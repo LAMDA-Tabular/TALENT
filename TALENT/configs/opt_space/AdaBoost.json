@@ -1,0 +1,22 @@
+{
+    "AdaBoost": {
+        "model": {
+            "n_estimators": [
+                "int",
+                50,
+                1000
+            ],
+            "learning_rate": [
+                "loguniform",
+                0.01,
+                2.0
+            ],
+            "max_depth": [
+                "int",
+                1,
+                5
+            ]
+        },
+        "fit": {}
+    }
+}

@@ -1,0 +1,90 @@
+{
+    "chimeraboost": {
+        "model": {
+            "n_estimators": [
+                "categorical",
+                [
+                    10000
+                ]
+            ],
+            "early_stopping": [
+                "categorical",
+                [
+                    true
+                ]
+            ],
+            "learning_rate": [
+                "loguniform",
+                0.03,
+                0.3
+            ],
+            "depth": [
+                "int",
+                4,
+                8
+            ],
+            "l2_leaf_reg": [
+                "loguniform",
+                0.1,
+                10.0
+            ],
+            "min_child_weight": [
+                "uniform",
+                0.0,
+                8.0
+            ],
+            "subsample": [
+                "uniform",
+                0.5,
+                1.0
+            ],
+            "colsample": [
+                "uniform",
+                0.5,
+                1.0
+            ],
+            "leaf_estimation_iterations": [
+                "int",
+                1,
+                5
+            ],
+            "max_bins": [
+                "categorical",
+                [
+                    128,
+                    254
+                ]
+            ],
+            "linear_leaves": [
+                "categorical",
+                [
+                    false,
+                    true
+                ]
+            ],
+            "linear_lambda": [
+                "loguniform",
+                0.1,
+                10.0
+            ],
+            "cat_smoothing": [
+                "loguniform",
+                0.1,
+                10.0
+            ],
+            "cat_n_permutations": [
+                "int",
+                1,
+                8
+            ],
+            "ordered_boosting": [
+                "categorical",
+                [
+                    false,
+                    true
+                ]
+            ]
+        },
+        "fit": {}
+    }
+}

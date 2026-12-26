@@ -1,0 +1,8 @@
+{
+    "DecisionTree": {
+        "model": {
+            "max_depth": 12
+        },
+        "fit": {}
+    }
+}

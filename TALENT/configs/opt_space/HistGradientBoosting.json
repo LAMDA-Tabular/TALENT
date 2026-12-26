@@ -1,0 +1,56 @@
+{
+    "HistGradientBoosting": {
+        "model": {
+            "max_iter": [
+                "categorical",
+                [
+                    2000
+                ]
+            ],
+            "early_stopping": [
+                "categorical",
+                [
+                    true
+                ]
+            ],
+            "n_iter_no_change": [
+                "categorical",
+                [
+                    50
+                ]
+            ],
+            "learning_rate": [
+                "loguniform",
+                0.001,
+                1.0
+            ],
+            "max_leaf_nodes": [
+                "int",
+                10,
+                100
+            ],
+            "max_depth": [
+                "int",
+                3,
+                10
+            ],
+            "min_samples_leaf": [
+                "int",
+                2,
+                100
+            ],
+            "l2_regularization": [
+                "?loguniform",
+                0.0,
+                1e-05,
+                1.0
+            ],
+            "max_features": [
+                "uniform",
+                0.5,
+                1.0
+            ]
+        },
+        "fit": {}
+    }
+}

@@ -3,8 +3,8 @@
 Most tabular foundation models ship a scikit-learn style estimator
 (``fit`` / ``predict`` / ``predict_proba``) and need the raw features:
 no normalization, categorical columns as ordinal indices, no numerical
-encoding, and no hyper-parameter tuning. This base class implements that
-shared pipeline once:
+encoding, and (unless ``supports_tuning`` is set) no hyper-parameter tuning.
+This base class implements that shared pipeline once:
 
 * ``data_format`` -- NaN handling, label processing and ordinal encoding of
   categorical columns (fitted on train, re-applied at test time);
@@ -55,13 +55,15 @@ class SklearnFoundationMethod(Method):
     """Base class for pre-trained, sklearn-style tabular foundation models."""
 
     supports_train_only = True
+    # Models that are fine-tuned on each dataset can support HPO.
+    supports_tuning = False
 
     def __init__(self, args, is_regression):
         super().__init__(args, is_regression)
         assert args.normalization == 'none'
         assert args.cat_policy == 'indices'
         assert args.num_policy == 'none'
-        assert args.tune is not True
+        assert self.supports_tuning or args.tune is not True
 
     def weights_hint(self):
         """Context manager that explains how to obtain the weights if loading fails."""
@@ -107,6 +109,10 @@ class SklearnFoundationMethod(Method):
         if self.is_regression:
             return self.model.predict(X)
         return self.model.predict_proba(X)
+
+    def _features(self, part):
+        """Numerical columns followed by the encoded categorical columns of ``part``."""
+        return np.concatenate([F[part] for F in (self.N, self.C) if F is not None], axis=1)
 
     def _as_categorical_frame(self, X):
         """Return ``X`` as a DataFrame whose categorical columns (``self.cat_indices``)
