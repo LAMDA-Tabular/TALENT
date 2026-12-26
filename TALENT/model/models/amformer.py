@@ -136,7 +136,7 @@ class AMFormer(nn.Module):
 
         x = []
         if self.num_unique_categories > 0:
-            x_cat = self.categorical_embeds(x_cat)
+            x_cat = self.categorical_embeds(x_cat + self.categories_offset)
             x.append(x_cat)
 
         # add numerically embedded tokens

@@ -351,7 +351,7 @@ class NN:
             for ii in range(num_batches):
                 x_ = self.train_pts[batch_size * ii : batch_size * (ii + 1), :]
                 dist = distance_matrix(x_, self.train_pts, self.p)
-                dist.fill_diagonal_(float("inf"))
+                dist.diagonal(offset=batch_size * ii).fill_(float("inf"))
                 labels_ = torch.argmin(dist, dim=1)
                 labels.append(labels_)
             labels = torch.cat(labels)

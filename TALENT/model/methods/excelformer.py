@@ -58,13 +58,13 @@ class ExcelFormerMethod(Method):
             self.reset_stats_withconfig(config)
         self.data_format(is_train = True)
         mi_scores = mi_func(self.N['train'].cpu().numpy(), self.y['train'].cpu().numpy())
-        mi_ranks = np.argsort(-mi_scores)
-        self.sorted_mi_scores = torch.from_numpy(mi_scores[mi_ranks]).to(device=self.args.device, dtype=torch.float64)
-        total = self.sorted_mi_scores.sum()
+        # Feature masks follow the input columns, not decreasing MI order.
+        self.mi_scores = torch.from_numpy(mi_scores).to(device=self.args.device, dtype=torch.float64)
+        total = self.mi_scores.sum()
         if total > 0:
-            self.sorted_mi_scores /= total
+            self.mi_scores /= total
         else:
-            self.sorted_mi_scores.fill_(1 / self.sorted_mi_scores.numel())
+            self.mi_scores.fill_(1 / self.mi_scores.numel())
         
         self.construct_model()
         self.optimizer = torch.optim.AdamW(
@@ -111,7 +111,7 @@ class ExcelFormerMethod(Method):
                 preds, mix_weights, shuffled_ids = self.model(
                     X_num, X_cat, mix_up=True, mtype=self.mix_type
                 )
-                lambdas = ((self.sorted_mi_scores * mix_weights).sum(1)
+                lambdas = ((self.mi_scores * mix_weights).sum(1)
                            if self.mix_type == 'feat_mix' else mix_weights)
                 lambdas2 = 1 - lambdas
                 if self.is_regression:

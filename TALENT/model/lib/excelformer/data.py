@@ -279,7 +279,7 @@ def cat_encode(
         encoder = LeaveOneOutEncoder(sigma=0.1, random_state=seed, return_df=False)
         encoder.fit(X['train'], y_train)
         X = {k: encoder.transform(v).astype('float32') for k, v in X.items()}  # type: ignore[code]
-        if not isinstance(X['train'], pd.DataFrame):
+        if isinstance(X['train'], pd.DataFrame):
             X = {k: v.values for k, v in X.items()}  # type: ignore[code]
         return (X, True)  # type: ignore[code]
     else:

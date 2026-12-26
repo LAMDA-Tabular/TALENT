@@ -66,6 +66,9 @@ class Tangos(nn.Module):
 
         # calculate specialization loss component
         spec_loss = torch.norm(neuron_attr, p=1)/(batch_size*h_dim*neuron_attr.shape[2])
+        if h_dim == 1:
+            # There are no pairs of neurons to compare.
+            return spec_loss, spec_loss.new_zeros(())
         cos = nn.CosineSimilarity(dim=1, eps=1e-6)    
         orth_loss = torch.tensor(0., requires_grad=True).to(x.device)
         # apply subsampling routine for orthogonalization loss

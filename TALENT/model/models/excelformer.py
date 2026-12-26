@@ -62,8 +62,9 @@ class Tokenizer(nn.Module):
         # v4
         attenuated_kaiming_uniform_(self.weight)
         attenuated_kaiming_uniform_(self.weight2)
-        nn_init.kaiming_uniform_(self.bias, a=math.sqrt(5))
-        nn_init.kaiming_uniform_(self.bias2, a=math.sqrt(5))
+        if bias:
+            nn_init.kaiming_uniform_(self.bias, a=math.sqrt(5))
+            nn_init.kaiming_uniform_(self.bias2, a=math.sqrt(5))
 
 
     @property
@@ -75,8 +76,11 @@ class Tokenizer(nn.Module):
     def forward(self, x_num: Tensor) -> Tensor:
         x_some = x_num
         assert x_some is not None
-        x1 = self.weight[None] * x_num[:, :, None] + self.bias[None]
-        x2 = self.weight2[None] * x_num[:, :, None] + self.bias2[None]
+        x1 = self.weight[None] * x_num[:, :, None]
+        x2 = self.weight2[None] * x_num[:, :, None]
+        if self.bias is not None:
+            x1 = x1 + self.bias
+            x2 = x2 + self.bias2
         return x1 * torch.tanh(x2)
 
 

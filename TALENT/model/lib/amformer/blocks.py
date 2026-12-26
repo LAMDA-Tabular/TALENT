@@ -128,11 +128,8 @@ class MemoryBlock(nn.Module):
 
         if self.sum_or_prod == 'prod':
             x = torch.log(nn.ReLU()(x) + 1)
-        target = self.target_token
-        target = target.reshape(1, -1, d).repeat((b,1,1))
-
-        # =================== define qkv ===================
         if self.cluster:
+            target = self.target_token.reshape(1, -1, d).repeat((b, 1, 1))
             if self.target_mode == 'mix':
                 target = torch.cat([target, x], dim=-2)
                 target = self.to_target(target.transpose(-1, -2)).transpose(-1, -2)
@@ -186,7 +183,7 @@ class MemoryBlock(nn.Module):
         # =================== output ===================
         
         if self.sum_or_prod == 'prod':
-            x = (x - x.min())/ (x.max()-x.min())
+            x = (x - x.min()) / (x.max() - x.min()).clamp_min(torch.finfo(x.dtype).tiny)
             x = torch.exp(x)
         out = rearrange(x, 'b h n d -> b n (h d)', h = h)
         out = self.out(out)

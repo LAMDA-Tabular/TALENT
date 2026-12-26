@@ -48,7 +48,7 @@ class SparsemaxFunction(Function):
         """
         ctx.dim = dim
         max_val, _ = input.max(dim=dim, keepdim=True)
-        input -= max_val  # same numerical stability trick as for softmax
+        input = input - max_val  # same numerical stability trick as for softmax
         tau, supp_size = SparsemaxFunction._threshold_and_support(input, dim=dim)
         output = torch.clamp(input - tau, min=0)
         ctx.save_for_backward(supp_size, output)
@@ -61,7 +61,7 @@ class SparsemaxFunction(Function):
         grad_input = grad_output.clone()
         grad_input[output == 0] = 0
 
-        v_hat = grad_input.sum(dim=dim) / supp_size.to(output.dtype).squeeze()
+        v_hat = grad_input.sum(dim=dim) / supp_size.to(output.dtype).squeeze(dim)
         v_hat = v_hat.unsqueeze(dim)
         grad_input = torch.where(output != 0, grad_input - v_hat, grad_input)
         return grad_input, None
