@@ -290,12 +290,12 @@ def sample_parameters(trial, space, base_config):
 
                 for x in args:
                     assert x % n_heads == 0
-                result[label] = trial.suggest_int('d_token', *args, n_heads)  # type: ignore[code]
+                result[label] = trial.suggest_int('d_token', *args, step=n_heads)
 
             elif distribution in ['$d_ffn_factor', '$d_hidden_factor']:
                 if base_config['model']['activation'].endswith('glu'):
                     args = (args[0] * 2 / 3, args[1] * 2 / 3)
-                result[label] = trial.suggest_float('d_ffn_factor', *args)
+                result[label] = trial.suggest_float(label, *args)
 
             else:
                 result[label] = suggest(distribution, label, *args)
@@ -673,6 +673,9 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     import optuna.trial
     from TALENT.benchmark.measurement import elapsed_call
     from TALENT.benchmark.scoring import Scorer
+    from TALENT.model.method_registry import get_method_spec
+    if not get_method_spec(args.model_type).supports_hpo:
+        raise ValueError(f"Method {args.model_type!r} does not support HPO. Disable tuning.")
     timeout = validate_hpo_budget(args)
     args.hpo_time = 0.0
     from TALENT.model.lib.tuning_metric import (

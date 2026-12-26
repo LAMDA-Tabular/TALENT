@@ -47,7 +47,7 @@ names_dict = {
     "realmlp": "RealMLP",
     "mlp_plr": "MLP-PLR",
     "excelformer": "ExcelF",
-    "modernnca": "MNCA",
+    "modernNCA": "MNCA",
     "tabm": "TabM",
 }
 
@@ -299,23 +299,17 @@ def wilcoxon_holm(alpha=0.05, df_perf=None):
     Applies the wilcoxon signed rank test between each pair of algorithm and then use Holm
     to reject the null's hypothesis
     """
-    print(pd.unique(df_perf['classifier_name']))
-    # count the number of tested datasets per classifier
-    df_counts = pd.DataFrame({'count': df_perf.groupby(
-        ['classifier_name']).size()}).reset_index()
-    # get the maximum number of tested datasets
-    max_nb_datasets = df_counts['count'].max()
-    # get the list of classifiers who have been tested on nb_max_datasets
-    classifiers = list(df_counts.loc[df_counts['count'] == max_nb_datasets]['classifier_name'])
-    # test the null hypothesis using friedman before doing a post-hoc analysis
-    
-    friedman_p_value = friedmanchisquare(*(
-        np.array(df_perf.loc[df_perf['classifier_name'] == c]['accuracy'])
-        for c in classifiers))[1]
+    # Align observations by dataset for every test, regardless of input order.
+    scores = df_perf.pivot(index='dataset_name', columns='classifier_name', values='accuracy')
+    scores = scores.dropna(axis=1).astype(float)
+    classifiers = list(scores)
+    max_nb_datasets = len(scores)
+    if len(classifiers) < 3 or max_nb_datasets == 0:
+        raise ValueError("Friedman requires three or more methods on the same datasets")
+    friedman_p_value = friedmanchisquare(*scores.to_numpy().T)[1]
     if friedman_p_value >= alpha:
         # then the null hypothesis over the entire classifiers cannot be rejected
         print('the null hypothesis over the entire classifiers cannot be rejected')
-        # exit()
     # get the number of classifiers
     m = len(classifiers)
     # init array that contains the p-values calculated by the Wilcoxon signed rank test
@@ -325,14 +319,14 @@ def wilcoxon_holm(alpha=0.05, df_perf=None):
         # get the name of classifier one
         classifier_1 = classifiers[i]
         # get the performance of classifier one
-        perf_1 = np.array(df_perf.loc[df_perf['classifier_name'] == classifier_1]['accuracy'], dtype=np.float64)
+        perf_1 = scores[classifier_1].to_numpy()
         for j in range(i + 1, m):
             # get the name of the second classifier
             classifier_2 = classifiers[j]
             # get the performance of classifier one
-            perf_2 = np.array(df_perf.loc[df_perf['classifier_name'] == classifier_2]['accuracy'], dtype=np.float64)
+            perf_2 = scores[classifier_2].to_numpy()
             # calculate the p_value
-            p_value = wilcoxon(perf_1, perf_2, zero_method='pratt')[1]
+            p_value = 1.0 if np.array_equal(perf_1, perf_2) else wilcoxon(perf_1, perf_2, zero_method='pratt')[1]
             # appen to the list
             p_values.append((classifier_1, classifier_2, p_value, False))
     # get the number of hypothesis
@@ -349,15 +343,7 @@ def wilcoxon_holm(alpha=0.05, df_perf=None):
             p_values[i] = (p_values[i][0], p_values[i][1], p_values[i][2], True)
         else:
             break
-    # compute the average ranks to be returned (useful for drawing the cd diagram)
-    # sort the dataframe of performances
-    sorted_df_perf = df_perf.loc[df_perf['classifier_name'].isin(classifiers)]. \
-        sort_values(['classifier_name', 'dataset_name'])
-    # get the rank data
-    rank_data = np.array(sorted_df_perf['accuracy']).reshape(m, max_nb_datasets)
-
-    # create the data frame containg the accuracies
-    df_ranks = pd.DataFrame(data=rank_data, index=np.sort(classifiers), columns=np.unique(sorted_df_perf['dataset_name']))
+    df_ranks = scores.T
 
     # number of wins
     dfff = df_ranks.rank(ascending=False)
@@ -393,16 +379,12 @@ def draw_cd_diagram(df_perf=None, alpha=0.05, title=None, labels=False,path=None
     plt.savefig(path,bbox_inches='tight')
 
 
-df = pd.read_excel('acc_bin.xlsx')
-df = df.rename(columns=names_dict)
-df_1 = pd.DataFrame(columns=['classifier_name','dataset_name','accuracy'])
-cols = df.columns[1:]
-for col in cols[1:]:
-    for dataset in df['Dataset']:
-        new_line = {
-            'classifier_name':col,'dataset_name':dataset,'accuracy':df[df['Dataset']==dataset][col].values[0]
-        }
-        next_index = len(df_1)
-        df_1.loc[next_index] = new_line
+def classification_scores(df):
+    return df.rename(columns=names_dict).melt(
+        id_vars="Dataset", var_name="classifier_name", value_name="accuracy"
+    ).rename(columns={"Dataset": "dataset_name"})
 
-draw_cd_diagram(df_perf=df_1, title='Accuracy', labels=True,path = f'pics/cd_bin.pdf')
+
+if __name__ == "__main__":
+    scores = classification_scores(pd.read_excel("acc_bin.xlsx"))
+    draw_cd_diagram(df_perf=scores, title="Accuracy", labels=True, path="pics/cd_bin.pdf")

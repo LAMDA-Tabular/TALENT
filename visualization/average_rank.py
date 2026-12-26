@@ -68,23 +68,10 @@ plt.rcParams['font.sans-serif'] = ['Arial']
 
 
 def calculate_ranks_for_each_dataset(file_path):
-    """
-    Calculate ranks for each model across datasets, using mean scores and standard deviations.
-    
-    Parameters:
-    file_path (str): Path to the Excel file with 'Mean' and 'Std' sheets.
-    
-    Returns:
-    pd.DataFrame: A DataFrame with ranks calculated for each model across datasets.
-    """
-    # Load the data from Excel sheets
+    """Rank numeric loss columns with lower values first, regardless of dtype."""
     mean_df = pd.read_excel(file_path, index_col=0)
-    mean_df = mean_df.applymap(lambda x: -x if isinstance(x, float) else x)
-    
-    ranks_df = mean_df
-    ranks_df = ranks_df.rank(axis=1, ascending=False)
+    ranks_df = mean_df.rank(axis=1, ascending=True)
     ranks_df = ranks_df.fillna(ranks_df.mean())
-    print(ranks_df)
     return ranks_df
 
 
@@ -97,27 +84,16 @@ def plot_average_ranks(ranks_df, path):
     """
     # Calculate the average rank for each model
     average_ranks = ranks_df.mean().sort_values(ascending=False)
-    print(average_ranks)
-    
+    palette = {method: colors_type[key] for key, group in method_types.items() for method in group}
+    colors = [palette.get(method, "#808080") for method in average_ranks.index]
     plt.figure(figsize=(10, 8))
-    colors = []
-
-    for model in average_ranks.index:
-        for key, value in method_types.items():
-            if model in value:
-                colors.append(colors_type[key])
-                print(model, key)
-                break
-    # Plotting
-    plt.figure(figsize=(10, 8))
-    print(len(colors))
     bars = plt.barh(average_ranks.index, average_ranks.values, color=colors, edgecolor='black', alpha=0.5)
 
     # Add rank labels to each bar
     for bar in bars:
         plt.text(bar.get_width() + 0.05, bar.get_y() + bar.get_height() / 2,
                  f'{bar.get_width():.2f}', va='center', fontsize=10)
-    plt.xlim(5, 32)
+    plt.xlim(0, max(1, ranks_df.mean().max()) * 1.15)
     plt.xlabel("Average Rank", fontsize=20)
     plt.ylabel("Methods", fontsize=20)
     plt.grid(axis='x', linestyle='--', alpha=0.7)
@@ -125,6 +101,7 @@ def plot_average_ranks(ranks_df, path):
     plt.savefig(path)
 
 
-ranks_df = calculate_ranks_for_each_dataset('merged_result.xlsx')
-ranks_df = ranks_df.rename(columns=names_dict)
-plot_average_ranks(ranks_df, path='average_rank.pdf')
+if __name__ == "__main__":
+    ranks_df = calculate_ranks_for_each_dataset('merged_result.xlsx')
+    ranks_df = ranks_df.rename(columns=names_dict)
+    plot_average_ranks(ranks_df, path='average_rank.pdf')

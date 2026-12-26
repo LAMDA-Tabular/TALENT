@@ -429,7 +429,7 @@ def data_label_process(y_data, is_regression, info = None, encoder = None):
     if is_regression:
         y = {k: v.astype(float) for k,v in y.items()}
         if info is None:
-            mean, std = y_data['train'].mean(), y_data['train'].std()
+            mean, std = y['train'].mean(), y['train'].std()
         else:
             mean, std = info['mean'], info['std']
         if std == 0:
