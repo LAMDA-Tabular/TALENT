@@ -182,10 +182,14 @@ def set_seeds(base_seed: int, one_cuda_seed: bool = False) -> None:
             default_generator.manual_seed(cuda_seed + i)
 
 
-def get_device(device=None) -> torch.device:
+def get_device(device=None, *, gpu=None) -> torch.device:
+    """Resolve a Python API device within the GPUs already visible to this process."""
     if device is not None:
         return torch.device(device)
-    return torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+    if gpu in ('cpu', '') or not torch.cuda.is_available():
+        return torch.device('cpu')
+    index = int(gpu) if str(gpu).isdecimal() else 0
+    return torch.device('cuda', index)
 
 
 import sklearn.metrics as skm
@@ -656,6 +660,16 @@ def validate_hpo_budget(args):
     return timeout
 
 
+def _apply_fixed_options(candidate, supplied, space):
+    """Keep caller options outside the search, including typed keys lost in JSON."""
+    for key, value in supplied.items():
+        if key not in space:
+            candidate[key] = deepcopy(value)
+        elif isinstance(space[key], dict):
+            _apply_fixed_options(candidate.setdefault(key, {}), value, space[key])
+    return candidate
+
+
 def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candidate=None,
                           persist=False, recovery=None, min_train_rows=None):
     """
@@ -718,9 +732,17 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
             if neighbors[1] > neighbors[2]:
                 raise ValueError("No n_neighbors value fits the smallest training partition")
 
+    # Adapters can replace args.config while fitting a trial. Keep the original
+    # options separate and never mix them with the default search cache.
+    supplied = deepcopy(args.config) if getattr(args, "_config_supplied", False) else {}
+    if supplied and tuned_config_path is not None:
+        from joblib import hash as hash_config
+        key = hash_config((supplied, search_space))
+        tuned_config_path = f"{osp.splitext(tuned_config_path)[0]}-{key}.json"
+
     def sample_config(trial):
         config = {}
-        merge_sampled_parameters(config, sample_parameters(trial, search_space, config))
+        merge_sampled_parameters(config, sample_parameters(trial, search_space, supplied))
         config[encoding_section].setdefault("n_bins", getattr(args, "n_bins", 2))
         requested = getattr(args, 'device', None)
         if requested is None and getattr(args, 'gpu', None) in ('cpu', ''):
@@ -845,7 +867,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
                 # same range as for non-glu activations
                 config['model']['d_ffn_factor'] *= 2 / 3
 
-        return config
+        return _apply_fixed_options(config, supplied, search_space)
 
     def objective(trial):
         config = sample_config(trial)
@@ -875,8 +897,9 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
 
         if benchmark_search:
             from TALENT.benchmark.study import optimize_candidates
-            args.config = optimize_candidates(args, info, train_val_data, direction,
-                                              sample_config, score_candidate, persist, recovery)
+            best = optimize_candidates(args, info, train_val_data, direction,
+                                       sample_config, score_candidate, persist, recovery)
+            args.config = _apply_fixed_options(best, supplied, search_space)
             return args
 
         method = get_method(args.model_type)(args, info['task_type'] == 'regression')
@@ -897,6 +920,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
         print(args.config)
         with open(tuned_config_path, 'w') as fp:
             json.dump(args.config, fp, sort_keys=True, indent=4)
+    _apply_fixed_options(args.config, supplied, search_space)
     return args
 
 

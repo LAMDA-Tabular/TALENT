@@ -28,6 +28,30 @@ class ThresholdTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "n_thresholds"):
             tune_threshold([0, 1], [0.2, 0.8], n_thresholds=0)
 
+    def test_no_positive_examples_do_not_force_the_lowest_threshold(self):
+        for metric in ("f1", "precision", "recall"):
+            with self.subTest(metric=metric):
+                self.assertEqual(tune_threshold([0, 0], [0.2, 0.8], metric), (0.5, 0.0))
+        # Accuracy can still distinguish thresholds on the same split.
+        threshold, score = tune_threshold([0, 0], [0.2, 0.8], "accuracy")
+        self.assertGreater(threshold, 0.8)
+        self.assertEqual(score, 1.0)
+
+    def test_zero_mass_is_invalid_but_zero_positive_probability_is_valid(self):
+        from TALENT.model.lib.evaluation import standardize_predict_proba
+        from TALENT.model.lib.threshold import InvalidProbabilityError
+        from TALENT.model.method_registry import OutputType
+
+        probabilities = OutputType.PROBABILITIES
+        for row in ([[0., 0.]], [[0., 0., 0.]]):
+            with self.assertRaises(InvalidProbabilityError):
+                standardize_predict_proba(np.array(row), probabilities, False)
+        with self.assertRaises(InvalidProbabilityError):
+            tune_threshold([1, 0], [[0., 0.], [1., 0.]])
+        for binary in ([0.], [[0.]], [[1., 0.]]):
+            actual = standardize_predict_proba(np.array(binary), probabilities, False)
+            np.testing.assert_array_equal(actual, [[1., 0.]])
+
     def test_threshold_uses_the_direction_of_the_scorer(self):
         cost = TALENT.Scorer("errors", lambda y, pred: np.sum(y != pred), "labels", False)
         p = np.array([0.1, 0.2, 0.3, 0.4])
@@ -49,6 +73,78 @@ class PublicRunTests(unittest.TestCase):
         self.train = ({"train": self.x[:36], "val": self.x[36:48]}, None,
                       {"train": self.y[:36], "val": self.y[36:48]})
         self.test = ({"test": self.x[48:]}, None, {"test": self.y[48:]})
+
+    def test_configured_bin_count_survives_replay_and_explicit_overrides(self):
+        for method, section in (("LogReg", "fit"), ("mlp", "training")):
+            config = {"model": {}, section: {"n_bins": 7}}
+            args = TALENT.build_args(method, config=config, save_path=self.path)
+            self.assertEqual((args.n_bins, args.config[section]["n_bins"]), (7, 7))
+            args = TALENT.build_args(method, config=config, n_bins=4, save_path=self.path)
+            self.assertEqual((args.n_bins, args.config[section]["n_bins"]), (4, 4))
+            self.assertEqual(config[section]["n_bins"], 7)
+        args = TALENT.build_args("LogReg", device="cpu", save_path=self.path, num_policy="Q_PLE")
+        for overrides, expected in (({}, 7), ({"n_bins": 4}, 4)):
+            run = TALENT.run("LogReg", self.train, self.test, self.info, args=args,
+                             config={"model": {}, "fit": {"n_bins": 7}}, return_method=True,
+                             tune_threshold=False, **overrides)
+            self.assertEqual(run.method.n_bins, expected)
+            self.assertEqual(run.config["fit"]["n_bins"], expected)
+
+    def test_tuning_preserves_fixed_options_across_trials_and_replay(self):
+        from TALENT.model.classical_methods.logreg import LogRegMethod
+
+        space = {"LogReg": {"model": {"C": ["loguniform", 0.1, 1.]}}}
+        options = {"model": {"C": 99., "class_weight": "balanced"}}
+        seen = []
+        construct = LogRegMethod.construct_model
+
+        def record(method, model_config=None):
+            construct(method, model_config)
+            seen.append((method.model.C, method.model.class_weight))
+
+        with patch("TALENT.api._try_load_method_config", return_value=({}, space)), patch.object(
+            LogRegMethod, "construct_model", record
+        ):
+            args = TALENT.build_args("LogReg", device="cpu", save_path=self.path, config=options, seed_num=1)
+            for kwargs in ({"args": args}, {"device": "cpu", "config": options}):
+                run = TALENT.run("LogReg", self.train, self.test, self.info, tune=True,
+                                 n_trials=2, save_path=self.path, tune_threshold=False, **kwargs)
+                self.assertEqual(run.config["model"]["class_weight"], "balanced")
+            # Two trials and one final fit, followed by one cached fit.
+            self.assertEqual(len(seen), 4)
+            self.assertTrue(all(0.1 <= c <= 1. and weight == "balanced" for c, weight in seen))
+
+            weights = {0: 2, 1: 1}
+            for _ in range(2):
+                run = TALENT.run("LogReg", self.train, self.test, self.info, tune=True,
+                                 config={"model": {"class_weight": weights}}, device="cpu",
+                                 n_trials=1, save_path=self.path, tune_threshold=False)
+                self.assertEqual(run.config["model"]["class_weight"], weights)
+            # Changing the fixed weights starts a separate search. Replaying it
+            # must preserve the integer class keys through the JSON round trip.
+            self.assertEqual(len(seen), 7)
+        self.assertEqual(options, {"model": {"C": 99., "class_weight": "balanced"}})
+
+    def test_api_honors_visible_gpu_unless_device_is_explicit(self):
+        class DeviceSelected(Exception):
+            pass
+
+        def capture(args, is_regression):
+            raise DeviceSelected(str(args.device))
+
+        spec = TALENT.get_method_spec("LogReg")
+        for cuda, options, expected in (
+            (True, {"gpu": "1"}, "cuda:1"),
+            (True, {"gpu": "1", "device": "cpu"}, "cpu"),
+            (True, {"gpu": "cpu"}, "cpu"),
+            (False, {"gpu": "1"}, "cpu"),
+        ):
+            with self.subTest(options=options, cuda=cuda), patch(
+                "torch.cuda.is_available", return_value=cuda
+            ), patch("TALENT.model.utils.set_seeds"), patch.object(
+                type(spec), "get_class", return_value=capture
+            ), self.assertRaisesRegex(DeviceSelected, expected):
+                TALENT.run("LogReg", self.train, self.test, self.info, save_path=self.path, **options)
 
     def test_default_does_not_query_validation_or_tune(self):
         from TALENT.model.classical_methods.logreg import LogRegMethod

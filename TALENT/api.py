@@ -267,6 +267,15 @@ def _check_single_split_options(options):
                              "TALENT.cross_validate() or TALENT.cross_validate_from_dataset().")
 
 
+def _set_bin_count(args, spec, *, from_config):
+    """Keep the adapter's encoding settings and the public argument in sync."""
+    section = "training" if spec.architecture == Architecture.DEEP else "fit"
+    settings = args.config.setdefault(section, {})
+    if from_config and "n_bins" in settings:
+        args.n_bins = settings["n_bins"]
+    settings["n_bins"] = getattr(args, "n_bins", 2)
+
+
 def build_args(
     model_type: str,
     *,
@@ -343,7 +352,8 @@ def build_args(
     # Default seed
     base.setdefault("seed", 0)
 
-    # Method config: packaged default, then user override
+    # Only caller-supplied settings outside the search space stay fixed during HPO.
+    base["_config_supplied"] = config is not None
     if config is None:
         default_cfg, _ = _try_load_method_config(model_type)
         # default_cfg is wrapped one level: { model_type: { model/training/general } }
@@ -357,17 +367,9 @@ def build_args(
         config = deepcopy(config)
     base["config"] = config
 
-    # n_bins propagation matches the CLI behaviour
-    try:
-        if spec.architecture == Architecture.DEEP:
-            base["config"].setdefault("training", {})["n_bins"] = base["n_bins"]
-        else:
-            base["config"].setdefault("fit", {})["n_bins"] = base["n_bins"]
-    except Exception:
-        pass
-
     base.setdefault("tune_metric", None)
     args = SimpleNamespace(**base)
+    _set_bin_count(args, spec, from_config=args._config_supplied and "n_bins" not in overrides)
 
     # Validate so we fail with a readable message rather than an obscure assert.
     if apply_spec_constraints:
@@ -439,6 +441,8 @@ def run(
         Dataset info dict (`task_type`, `n_num_features`, `n_cat_features`).
     config : dict, optional
         Method-specific config. If None, the packaged default is used.
+        During tuning, sampled parameters override the corresponding entries.
+        When replaying a config, an explicit n_bins overrides the saved value.
     args : SimpleNamespace, optional
         Arguments built for this method. Its fields are used as defaults; explicit
         per-call kwargs below override matching fields. Pass the output of
@@ -505,7 +509,8 @@ def run(
     hash_checkpoint : bool, default False
         With measurement enabled, also hash a resolved local checkpoint file.
     **arg_overrides
-        Passed through to :func:`build_args`.
+        Passed through to :func:`build_args`. An explicit device takes priority
+        over gpu, which selects a single index among the visible CUDA devices.
 
     Returns
     -------
@@ -545,9 +550,10 @@ def run(
         args.model_type = model_type
         for key, value in arg_overrides.items():
             setattr(args, key, value)
-        if (config is not None or "n_bins" in arg_overrides) and hasattr(args, "n_bins"):
-            section = "training" if spec.architecture == Architecture.DEEP else "fit"
-            args.config.setdefault(section, {})["n_bins"] = args.n_bins
+        if config is not None:
+            args._config_supplied = True
+        if config is not None or "n_bins" in arg_overrides:
+            _set_bin_count(args, spec, from_config="n_bins" not in arg_overrides)
         if seed is not None:
             args.seed = seed
         if seed_num is not None:
@@ -619,10 +625,7 @@ def run(
     # Lazy imports — we don't want to drag torch in just for `list_methods()`.
     from TALENT.model.utils import get_device, set_seeds, tune_hyper_parameters
 
-    requested_device = getattr(args, "device", None)
-    if requested_device is None and getattr(args, "gpu", None) in ("cpu", ""):
-        requested_device = "cpu"
-    args.device = get_device(requested_device)
+    args.device = get_device(getattr(args, "device", None), gpu=getattr(args, "gpu", None))
 
     if is_regression and not spec.supports_regression:
         raise ValueError(

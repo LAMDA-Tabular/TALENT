@@ -27,6 +27,8 @@ class InvalidProbabilityError(ValueError):
 def validate_probability_values(values: np.ndarray) -> None:
     if not np.all((0 <= values) & (values <= 1)):
         raise InvalidProbabilityError("Expected finite probabilities in [0, 1]")
+    if values.ndim == 2 and values.shape[1] > 1 and np.any(~values.any(axis=1)):
+        raise InvalidProbabilityError("Each row must assign positive probability to at least one class")
 
 
 def _positive_class_proba(y_proba: np.ndarray) -> np.ndarray:
@@ -98,7 +100,8 @@ def tune_threshold(
     -------
     (threshold, score) : Tuple[float, float]
         Optimal threshold (``proba >= threshold`` predicts class 1) and
-        the achieved score for that threshold.
+        the achieved score for that threshold. With no positive examples,
+        F1, precision and recall are zero throughout the grid, so use 0.5.
     """
     metric_fn, maximize = resolve_threshold_metric(metric)
     if isinstance(n_thresholds, bool) or not isinstance(n_thresholds, Integral) or n_thresholds < 1:
@@ -110,6 +113,8 @@ def tune_threshold(
     if not y_true.size or y_true.shape != pos_proba.shape or not np.isin(y_true, (0, 1)).all():
         raise ValueError("Expected one binary label (0 or 1) per probability and at least one row")
     y_true = y_true.astype(int)
+    if metric in ("f1", "precision", "recall") and not y_true.any():
+        return 0.5, 0.0
 
     # Dense grid in the middle, fine-grained tails for highly imbalanced data.
     thresholds = np.unique(

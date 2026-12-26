@@ -54,10 +54,7 @@ def run_identity(spec, data, protocol, options, root):
                 digest.update(contents.digest())
             assets[key] = digest.hexdigest()
 
-    requested = effective.get("device")
-    if requested is None and effective.get("gpu") in ("cpu", ""):
-        requested = "cpu"
-    device = get_device(requested)
+    device = get_device(effective.get("device"), gpu=effective.get("gpu"))
     hardware = [platform.system(), platform.machine(), platform.processor(), str(device)]
     if device.type == "cuda":
         hardware.extend([torch.cuda.get_device_name(device), torch.version.cuda])

@@ -28,6 +28,18 @@ class PreprocessingTests(unittest.TestCase):
             np.testing.assert_array_equal(categorical["val"], [[category], ["a"]])
             self.assertTrue(np.isnan(held_out[0]))
 
+    def test_nullable_categories_use_the_training_imputer(self):
+        import pandas as pd
+
+        values = np.array(["a", "a", pd.NA, "<NA>"], dtype=object)
+        for policy, expected in (("most_frequent", "a"), ("new", "___null___")):
+            _, train, _, imputer, token = data_nan_process(None, {"train": values}, "mean", policy)
+            _, test, *_ = data_nan_process(None, {"test": values[2:, None]}, "mean", policy,
+                                           imputer=imputer, cat_new_value=token)
+            self.assertEqual(train["train"][2, 0], expected)
+            self.assertEqual(test["test"][:, 0].tolist(), [expected, "<NA>"])
+            self.assertIs(values[2], pd.NA)
+
     def test_unknown_categories_use_training_modes_across_held_out_splits(self):
         splits = {
             "train": np.array([["a", "y"], ["b", "x"], ["b", "x"]]),
