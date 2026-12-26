@@ -124,7 +124,8 @@ class ICLearning(nn.Module):
         if num_classes <= self.max_classes:
             return torch.zeros(num_classes, dtype=torch.int), 1
 
-        num_groups = math.ceil(num_classes / self.max_classes)
+        # Each internal node uses the same fixed-width decoder as a leaf.
+        num_groups = min(self.max_classes, math.ceil(num_classes / self.max_classes))
         group_assignments = torch.zeros(num_classes, dtype=torch.int)
         current_pos = 0
 
@@ -228,11 +229,9 @@ class ICLearning(nn.Module):
         """
 
         train_size = y_train.shape[1]
-        if if_regression:
-            # For regression, use a linear layer to encode the target values
-            R[:, :train_size] = R[:, :train_size] + self.y_encoder_reg(y_train.float().unsqueeze(-1))
-        else:
-            R[:, :train_size] = R[:, :train_size] + self.y_encoder(y_train.float().unsqueeze(-1))
+        encoder = self.y_encoder_reg if if_regression else self.y_encoder
+        embedding = encoder(y_train.float().unsqueeze(-1))
+        R = torch.cat([R[:, :train_size] + embedding, R[:, train_size:]], dim=1)
         src = self.tf_icl(R, attn_mask=train_size)
         if self.norm_first:
             src = self.ln(src)
@@ -317,15 +316,15 @@ class ICLearning(nn.Module):
         train_size = y_train.shape[1]
         num_classes = len(torch.unique(y_train[0]))
 
+        def predict_rows(R, y_train):
+            # The manager allocates a row for each example, excluding register tokens.
+            return self._icl_predictions(R, y_train)[:, self.register_tokens:]
+
         with torch.no_grad():
-            with torch.autocast(device_type="cuda"):
-                out = self._icl_predictions(R, y_train)
-        if self.register_tokens > 0:
-            out = out[:, self.register_tokens+train_size:, :num_classes]
-        else:
-            out = out[:, train_size:, :num_classes]
-
-
+            out = self.inference_mgr(
+                predict_rows, inputs=OrderedDict([("R", R), ("y_train", y_train)]), auto_batch=auto_batch
+            )
+        out = out[:, train_size:, :num_classes]
 
         if not return_logits:
             out = torch.softmax(out / softmax_temperature, dim=-1)
@@ -526,7 +525,7 @@ class ICLearning(nn.Module):
             train_size = y_train.shape[1]
             for ri, yi in zip(R, y_train):
                 self._fit_hierarchical(ri[:train_size], yi)
-                probs = self._predict_hierarchical(ri[train_size:])
+                probs = self._predict_hierarchical(ri[train_size:], softmax_temperature=softmax_temperature)
                 out.append(probs)
             out = torch.stack(out, dim=0)
             if return_logits:

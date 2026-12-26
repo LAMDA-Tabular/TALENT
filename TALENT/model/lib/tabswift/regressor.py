@@ -378,7 +378,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         """
 
         batch_size = self.batch_size or Xs.shape[0]
-        n_batches = np.ceil(Xs.shape[0] / batch_size)
+        n_batches = int(np.ceil(Xs.shape[0] / batch_size))
         Xs = np.array_split(Xs, n_batches)
         ys = np.array_split(ys, n_batches)
         if shuffle_patterns is None:
@@ -405,7 +405,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
                     verbose=self.verbose,
                     if_regression=True,
                 )
-            outputs.append(out.cpu().numpy())
+            outputs.append(out.float().cpu().numpy())
 
         return np.concatenate(outputs, axis=0)
 

@@ -63,6 +63,29 @@ class MethodContractTest(unittest.TestCase):
                     self.assertEqual(method.resolved_checkpoint, str(checkpoint))
                     self.assertFalse(method.model.allow_auto_download)
 
+    @unittest.skipUnless(importlib.util.find_spec("psutil"), "TabSwift requires psutil")
+    def test_tabswift_cpu_batches_and_nested_class_groups(self):
+        import torch
+        from unittest.mock import patch
+        from TALENT.model.lib.tabswift.model.learning import ICLearning
+        from TALENT.model.lib.tabswift.preprocessing import FeatureShuffler
+
+        self.assertEqual(FeatureShuffler(4, method="none").shuffle(3), [[0, 1, 2, 3]])
+        with torch.random.fork_rng(devices=[]), torch.no_grad():
+            torch.manual_seed(7)
+            learner = ICLearning(3, 8, 1, 2, 16, register_tokens=2).eval()
+            # In production the register values come from the checkpoint.
+            learner.tf_icl.register_token_values.zero_()
+            for classes in (3, 10):
+                rows = torch.randn(2, classes + 2, 8)
+                original = rows.clone()
+                y = torch.arange(classes).repeat(2, 1)
+                with patch("torch.autocast", side_effect=AssertionError("unexpected autocast")):
+                    probs = learner(rows, y, device="cpu", use_amp=False, return_logits=False)
+                torch.testing.assert_close(rows, original)
+                self.assertEqual(probs.shape, (2, 2, classes))
+                torch.testing.assert_close(probs.sum(-1), torch.ones(2, 2))
+
     def test_search_spaces(self):
         for name, spec in METHOD_REGISTRY.items():
             with self.subTest(method=name):
