@@ -799,6 +799,8 @@ def run(
             "backend_distribution": spec.backend_distribution,
             "backend_version": spec.backend_version(),
             "checkpoint": getattr(method, "resolved_checkpoint", None),
+            **({"checkpoint_members": members}
+               if (members := getattr(method, "resolved_checkpoint_members", None)) else {}),
             **{key: value for key in ("model_version", "checkpoint_repo", "checkpoint_revision")
                if isinstance(value := getattr(method, "resolved_" + key, None), str)},
         },

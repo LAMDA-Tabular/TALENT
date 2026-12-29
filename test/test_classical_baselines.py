@@ -1,6 +1,7 @@
 import importlib.util
 import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -29,6 +30,37 @@ def make_data(task):
 
 
 class ClassicalBaselineTests(unittest.TestCase):
+    def test_tabr_ohe_preserves_the_only_predictive_feature(self):
+        for categorical_only in (False, True):
+            with self.subTest(categorical_only=categorical_only), tempfile.TemporaryDirectory() as path:
+                train, test, info = make_data("binclass")
+                for N, C, y in (train, test):
+                    for part in y:
+                        N[part].fill(0)
+                        y[part] = (C[part][:, 0] == "a").astype(int)
+                if categorical_only:
+                    train, test = (None, *train[1:]), (None, *test[1:])
+                    info["n_num_features"] = 0
+                result = TALENT.run("DecisionTree", train, test, info, device="cpu",
+                                    cat_policy="tabr_ohe", save_path=path)
+                np.testing.assert_array_equal(result.predict_labels, test[2]["test"])
+
+    def test_predict_keeps_fitted_estimator_and_explicit_restore_reads_latest(self):
+        train, test, info = make_data("binclass")
+        with tempfile.TemporaryDirectory() as path:
+            options = dict(device="cpu", save_path=path, return_method=True, seed=0)
+            first = TALENT.run("DecisionTree", train, test, info, **options)
+            flipped = (*train[:2], {k: 1 - y for k, y in train[2].items()})
+            latest = TALENT.run("DecisionTree", flipped, test, info, **options)
+            TALENT.run("knn", train, test, info, **options)
+            self.assertEqual(len(list(Path(path).rglob("best-val-0.pkl"))), 2)
+            self.assertFalse(np.array_equal(first.predictions, latest.predictions))
+            replay = first.method.predict(test, info, "best-val")[-1]
+            np.testing.assert_array_equal(replay, first.predictions)
+            restored = type(first.method)(first.method.args, is_regression=False)
+            restored.fit(flipped, info, train=False)
+            np.testing.assert_array_equal(restored.predict(test, info, "best-val")[-1], latest.predictions)
+
     def test_predictions(self):
         for name in BASELINES:
             if name in OPTIONAL and importlib.util.find_spec(OPTIONAL[name]) is None:

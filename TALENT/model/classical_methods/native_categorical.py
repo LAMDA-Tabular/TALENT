@@ -1,7 +1,5 @@
 from TALENT.model.classical_methods.base import classical_methods
 from TALENT.model.utils import get_device
-import os.path as ops
-import pickle
 import time
 
 class NativeCategoricalMethod(classical_methods):
@@ -41,8 +39,8 @@ class NativeCategoricalMethod(classical_methods):
 
     def fit(self, data, info, train=True, config=None):
         super().fit(data, info, train, config)
-        # if not train, skip the training process. such as load the checkpoint and directly predict the results
         if not train:
+            self._restore_model()
             return
         has_validation = 'val' in self.y
         X_train = self._part('train')
@@ -52,14 +50,11 @@ class NativeCategoricalMethod(classical_methods):
         if has_validation:
             self._record_best_res(X_val)
         time_cost = time.time() - tic
-        with open(ops.join(self.args.save_path , 'best-val-{}.pkl'.format(self.args.seed)), 'wb') as f:
-            pickle.dump(self.model, f)
+        self._save_model()
         return time_cost
 
     def predict(self, data, info, model_name):
         N, C, y = data
-        with open(ops.join(self.args.save_path , 'best-val-{}.pkl'.format(self.args.seed)), 'rb') as f:
-            self.model = pickle.load(f)
         self.data_format(False, N, C, y)
         test_label = self.y_test
         X_test = self._features(self.N_test, self.C_test)
