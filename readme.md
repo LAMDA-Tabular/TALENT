@@ -214,6 +214,10 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 🔧 If you want to check the **default hyperparameters and hyperparameter search spaces** of all methods, please visit:  
 👉 [https://6sy666.github.io/TALENT-Configs/](https://6sy666.github.io/TALENT-Configs/)
 
+With `tune=True`, the packaged `LogReg` search samples L2 inverse regularization strength `C` on a log scale from 0.00001 to 10,000. It reserves the second trial for an unpenalized model and sets `max_iter=5000` for every candidate. The `RandomForest` search varies maximum depth and the fraction of features considered at each split alongside the split and leaf sizes.
+
+These choices change the trial sequence even with the same seed. Use a fresh output directory for a new study. To reproduce or resume an earlier study, keep its original TALENT revision and configuration.
+
 Use `TALENT.display_name(model_type)` for a figure or table label. For example, `tabicl` is **TabICL v1** and `tabpfn` is **TabPFN v1**. The legacy `causilo` key follows its backend, so use a version-specific key when reporting a fixed checkpoint.
 
 ## ☄️ How to Use TALENT

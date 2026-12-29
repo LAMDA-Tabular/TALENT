@@ -100,9 +100,7 @@ def standardize_predict_proba(
             # Positive-class probability for a binary task -> expand.
             return np.stack([1.0 - arr, arr], axis=1)
         # Numerical-drift safety: re-normalize so each row sums to 1.
-        s = arr.sum(axis=1, keepdims=True)
-        s = np.where(s == 0.0, 1.0, s)
-        return arr / s
+        return arr / arr.sum(axis=1, keepdims=True)
 
     # OutputType.LOGITS
     if arr.ndim == 1:

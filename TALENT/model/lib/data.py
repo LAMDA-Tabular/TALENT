@@ -152,14 +152,15 @@ def data_nan_process(N_data, C_data, num_nan_policy, cat_nan_policy, num_new_val
     if C_data is None:
         C = None
     else:
-        C = {
-            k: (v.reshape(-1, 1) if v.ndim == 1 else v).astype(str)
-            for k, v in C_data.items()
-        }
-        
-        cat_nan_masks = {
-            k: np.isin(v, ['nan', 'NaN', '', 'None']) for k, v in C.items()
-        }
+        import pandas as pd
+
+        C, cat_nan_masks = {}, {}
+        for k, values in C_data.items():
+            values = values.reshape(-1, 1) if values.ndim == 1 else values
+            # Detect nullable values before casting so a literal "<NA>" stays a category.
+            missing = pd.isna(values)
+            C[k] = values.astype(str)
+            cat_nan_masks[k] = missing | np.isin(C[k], ['nan', 'NaN', '', 'None'])
         if cat_nan_policy == 'new':
             if cat_new_value is None:
                 cat_new_value = '___null___'

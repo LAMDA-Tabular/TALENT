@@ -1,6 +1,7 @@
 from copy import deepcopy
 from math import isfinite
 from numbers import Integral, Real
+from pathlib import Path
 import os
 import shutil
 import time
@@ -182,10 +183,14 @@ def set_seeds(base_seed: int, one_cuda_seed: bool = False) -> None:
             default_generator.manual_seed(cuda_seed + i)
 
 
-def get_device(device=None) -> torch.device:
+def get_device(device=None, *, gpu=None) -> torch.device:
+    """Resolve a Python API device within the GPUs already visible to this process."""
     if device is not None:
         return torch.device(device)
-    return torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+    if gpu in ('cpu', '') or not torch.cuda.is_available():
+        return torch.device('cpu')
+    index = int(gpu) if str(gpu).isdecimal() else 0
+    return torch.device('cuda', index)
 
 
 import sklearn.metrics as skm
@@ -269,6 +274,14 @@ def sample_parameters(trial, space, base_config):
                     if trial.suggest_categorical(f'optional_{label}', [False, True])
                     else default_value
                 )
+
+            elif distribution == '$logreg_C':
+                # Reserve one trial for the unpenalized model. C has no
+                # effect there. A one-trial search still tests an L2 model.
+                if trial.number == 1:
+                    result["penalty"] = None
+                else:
+                    result[label] = suggest("loguniform", label, *args)
 
             elif distribution == '$mlp_d_layers':
                 min_n_layers, max_n_layers, d_min, d_max = args
@@ -656,6 +669,36 @@ def validate_hpo_budget(args):
     return timeout
 
 
+def _prepare_tuning_config(config, space):
+    """Prepare a private copy before hashing, sampling or recording trials."""
+    supplied = deepcopy(config)
+    model = supplied.get("model", {})
+    c_space = space.get("model", {}).get("C")
+    if c_space and c_space[0] == "$logreg_C":
+        # This sampler controls both C and penalty, including the implicit L2 trials.
+        model.pop("penalty", None)
+
+    weights = model.get("class_weight")
+    if isinstance(weights, dict):
+        # np.unique and compute_class_weight produce NumPy scalars. JSON
+        # requires native keys even when a custom value encoder is provided.
+        def native(value):
+            return value.item() if isinstance(value, np.generic) else value
+
+        model["class_weight"] = {native(k): native(v) for k, v in weights.items()}
+    return supplied
+
+
+def _apply_fixed_options(candidate, supplied, space):
+    """Keep caller options outside the search, including typed keys lost in JSON."""
+    for key, value in supplied.items():
+        if key not in space:
+            candidate[key] = deepcopy(value)
+        elif isinstance(space[key], dict):
+            _apply_fixed_options(candidate.setdefault(key, {}), value, space[key])
+    return candidate
+
+
 def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candidate=None,
                           persist=False, recovery=None, min_train_rows=None):
     """
@@ -718,9 +761,19 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
             if neighbors[1] > neighbors[2]:
                 raise ValueError("No n_neighbors value fits the smallest training partition")
 
+    # Adapters can replace args.config while fitting a trial. Keep the original
+    # options separate and never mix them with the default search cache.
+    supplied = {}
+    if getattr(args, "_config_supplied", False):
+        supplied = _prepare_tuning_config(args.config, search_space)
+    if supplied and tuned_config_path is not None:
+        from joblib import hash as hash_config
+        key = hash_config((supplied, search_space))
+        tuned_config_path = f"{osp.splitext(tuned_config_path)[0]}-{key}.json"
+
     def sample_config(trial):
         config = {}
-        merge_sampled_parameters(config, sample_parameters(trial, search_space, config))
+        merge_sampled_parameters(config, sample_parameters(trial, search_space, supplied))
         config[encoding_section].setdefault("n_bins", getattr(args, "n_bins", 2))
         requested = getattr(args, 'device', None)
         if requested is None and getattr(args, 'gpu', None) in ('cpu', ''):
@@ -738,7 +791,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
             config['fit']["logging_level"] = "Silent"
 
         elif args.model_type == 'RandomForest':
-            config['model']['max_depth'] = 12
+            config['model'].setdefault('max_depth', 12)
 
         if args.model_type in ['resnet']:
             config['model']['activation'] = 'relu'
@@ -845,7 +898,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
                 # same range as for non-glu activations
                 config['model']['d_ffn_factor'] *= 2 / 3
 
-        return config
+        return _apply_fixed_options(config, supplied, search_space)
 
     def objective(trial):
         config = sample_config(trial)
@@ -875,8 +928,9 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
 
         if benchmark_search:
             from TALENT.benchmark.study import optimize_candidates
-            args.config = optimize_candidates(args, info, train_val_data, direction,
-                                              sample_config, score_candidate, persist, recovery)
+            best = optimize_candidates(args, info, train_val_data, direction,
+                                       sample_config, score_candidate, persist, recovery)
+            args.config = _apply_fixed_options(best, supplied, search_space)
             return args
 
         method = get_method(args.model_type)(args, info['task_type'] == 'regression')
@@ -895,8 +949,11 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
         print('Best Hyper-Parameters')
         args.config = study.best_trial.user_attrs["config"]
         print(args.config)
-        with open(tuned_config_path, 'w') as fp:
-            json.dump(args.config, fp, sort_keys=True, indent=4)
+        from TALENT.benchmark.checkpoint import atomic_file
+        payload = json.dumps(args.config, sort_keys=True, indent=4)
+        with atomic_file(Path(tuned_config_path)) as fp:
+            fp.write(payload.encode("utf-8"))
+    _apply_fixed_options(args.config, supplied, search_space)
     return args
 
 
