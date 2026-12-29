@@ -769,10 +769,15 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     if args.model_type == "iltm" and supplied:
         from TALENT.model.methods.iltm import iLTMMethod
 
-        fixed_model = supplied.get("model", {})
-        local = iLTMMethod.local_checkpoint(supplied.get("general") or {}, fixed_model)
+        fixed_model = supplied.setdefault("model", {})
+        general = supplied.get("general") or {}
+        if "n_estimators" in general:
+            # Match resolve_n_estimators and never sample an overridden value.
+            search_space["model"].pop("n_ensemble", None)
+            fixed_model["n_ensemble"] = general["n_estimators"]
+        local = iLTMMethod.local_checkpoint(general, fixed_model)
         if local is not None:
-            supplied["general"] = {**(supplied.get("general") or {}), "model_path": local}
+            supplied["general"] = {**general, "model_path": local}
             for key in ("checkpoint", "checkpoint_mix"):
                 fixed_model.pop(key, None)
                 search_space["model"].pop(key, None)

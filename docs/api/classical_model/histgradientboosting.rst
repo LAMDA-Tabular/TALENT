@@ -6,6 +6,8 @@ HistGradientBoosting classical method implementation.
 
 HistGradientBoosting is gradient boosting on binned features. By default it holds out part of the training partition for early stopping. The validation partition only scores tuning trials.
 
+If the training fold cannot support an internal stratified split, the classifier warns and disables early stopping for that fold. The next fold uses the original configuration.
+
 .. automodule:: TALENT.model.classical_methods.histgradientboosting
    :members:
    :undoc-members:

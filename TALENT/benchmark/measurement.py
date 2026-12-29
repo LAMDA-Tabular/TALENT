@@ -173,6 +173,9 @@ class _Meter:
             checkpoint_sha256=_file_digest(checkpoint) if hash_checkpoint else None,
             predict_seconds_per_1000=self.data["predict_seconds"] * 1000 / query_rows if query_rows else None,
         )
+        count = getattr(method, "fitted_n_estimators", None)
+        if count is not None:
+            self.data["fitted_n_estimators"] = count
         members = getattr(method, "resolved_checkpoint_members", None)
         if members:
             self.data["checkpoint_members"] = list(members)

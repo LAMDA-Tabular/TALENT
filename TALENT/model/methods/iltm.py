@@ -70,6 +70,7 @@ class iLTMMethod(SklearnFoundationMethod):
         if "val" in self.y:
             eval_set = (self._features("val"), self.y["val"])
         self.model.fit(X, y, eval_set=eval_set)
+        self.fitted_n_estimators = len(self.model.predictors_)
         if self.model.checkpoint_mix is not None:
             # The recipe may be longer than the ensemble or repeat members.
             self.resolved_checkpoint_members = [

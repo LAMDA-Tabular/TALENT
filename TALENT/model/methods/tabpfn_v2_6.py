@@ -16,6 +16,7 @@ class TabPFNv2_6Method(TabPFNv3Method):
     """TabPFN v2.6, pinned via ``ModelVersion.V2_6``."""
 
     MODEL_VERSION = "V2_6"
+    DEFAULT_CLASSIFICATION_ESTIMATORS = 8
     MODEL_NAME = "TabPFN v2.6"
     PACKAGE_REQUIREMENT = "tabpfn>=8.0.0"
     # The default constructor would load a different model: fail loudly instead.

@@ -173,7 +173,7 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 40. **[xRFM](https://arxiv.org/abs/2508.10053)**: A tabular model that combines RFMs with an adaptive tree structure, enabling it to learn features local to data subsets and scale log-linearly with the number of samples.
 41. **[TabPFN v3](https://github.com/PriorLabs/TabPFN)**: TabPFN v3 (PriorLabs 2026), with native context up to ~1M rows × 200 features, 160-class support, and an optional thinking mode. Requires `pip install -U 'tabpfn>=8.0.0'`.
 42. **[TabICL v2](https://github.com/soda-inria/tabicl)**: TabICL v2 (ICML 2026), now supporting both classification and regression (via `TabICLRegressor`), with native quantile regression. Requires `pip install -U 'tabicl>=2.0.0'`.
-43. **[TabPFN v2.5](https://arxiv.org/abs/2511.08667)**: TabPFN v2.5 (PriorLabs, Nov 2025), the intermediate release between v2 and v3. TALENT supplies at most 50,000 training rows by default. Requires `pip install -U 'tabpfn>=8.0.0'`.
+43. **[TabPFN v2.5](https://arxiv.org/abs/2511.08667)**: TabPFN v2.5 (PriorLabs, Nov 2025), the intermediate release between v2 and v3. TALENT supplies at most 100,000 training rows by default. Requires `pip install -U 'tabpfn>=8.0.0'`.
 44. **[TabDPT](https://github.com/layer6ai-labs/TabDPT-inference)**: A tabular foundation model from Layer 6 AI that combines in-context learning with retrieval and self-supervised pre-training on real data, removing fixed context-size limits. Requires `pip install -U tabdpt`.
 45. **[TabFM](https://github.com/google-research/tabfm)**: Google's zero-shot tabular foundation model for classification and regression, using in-context learning over training rows as context. Requires `pip install -U "tabfm[pytorch]"`; the upstream model weights use the TabFM Non-Commercial License.
 46. **[TRC](https://arxiv.org/abs/2603.16569)**: A post-hoc Tabular Representation Corrector that freezes a trained backbone, learns to remove representation shift, and maps corrected representations into a compact light-embedding space.
@@ -487,6 +487,10 @@ Use the method ID in `TALENT.run()`, `run_from_dataset()` or the deep-method CLI
 
 These entries accept `config["general"]["model_path"]` for local inference. LimiX, TabDPT, both Lattice variants, TabAbax, FirePFN, TabSwift and iLTM expect a checkpoint file. Seldon, Inpriora, TabPOINT, LightPFN, TabSil, TabH2O, RefineICL-2 and FTFM expect a directory. TabDPT also accepts its native `model_weight_path` spelling.
 
+FirePFN checks the SHA-256 of both downloaded and local files against the [pinned classifier release](https://huggingface.co/LUHAI/FirePFN/tree/30bb0e95b0b1eb19ba7b746b0951c6f0933be7b6). Other revisions and modified files are rejected before loading. The backend reads a verified private copy, which requires about 223 MB of temporary disk space. For FTFM, provide both `config.json` and `model.safetensors` in the local directory. Missing files raise an error without contacting the Hub.
+
+TabDPT-Turbo defaults to eight ensemble members and the full training context for both tasks. Set `general.context_size` to limit it. Giving a local checkpoint path preserves these defaults.
+
 Both Lattice variants use eight ensemble members by default. Set `general.n_estimators` to change the ensemble size. They use TALENT's shared missing-value handling and pass categorical column indices to the Lattice estimator.
 
 TabAbax uses eight ensemble members by default, configurable via `general.n_estimators`. Its backend manages query batching and context subsampling. Set `general.context_subsample=False` to disable the backend's automatic context subsampling. Fitting prepares the context with frozen weights.
@@ -495,7 +499,7 @@ TabPOINT averages a fixed number of views and has no `n_estimators` setting. Set
 
 LightPFN uses eight ensemble members by default, configurable via `general.n_estimators`. The backend subsamples training rows above a device-dependent limit and screens tables down to 500 columns. Set `general.max_context=None` and `general.max_features=None` to disable these limits.
 
-TabSil, TabH2O, FTFM, TabPFN-2.6 and iLTM use eight ensemble members by default, TabSwift uses 16 and FirePFN uses two. Set `general.n_estimators` to change this. RefineICL-2 has no such setting. It runs without its thinking stage unless you set `general.thinking=True`.
+TabSil, TabH2O, FTFM, TabPFN-2.6 and iLTM use eight ensemble members by default. TabSwift requests up to 16 and FirePFN uses two. Set `general.n_estimators` to change this. On iLTM this also fixes the ensemble size during tuning. For iLTM and TabSwift, `result.provenance["fitted_n_estimators"]` reports the actual count for the final seed. With `measure=True`, each seed's measurement includes its own count. RefineICL-2 has no such setting. It runs without its thinking stage unless you set `general.thinking=True`.
 
 iLTM and TabPack read further estimator options from `config["model"]`. Both use the validation partition for early stopping, and TabPack also needs it to select its ensemble. iLTM supports `tune=True` with the search space from its authors. TabPack samples hyperparameters inside one fit, so TALENT does not tune it.
 
@@ -649,7 +653,8 @@ specify exactly which training rows to use.
 | --- | ---: | --- |
 | TabPFN v1 | 1,000 | The [authors' recommended range](https://arxiv.org/abs/2207.01848). The bundled implementation warns above 1,024. |
 | TabPFN v2 and Real-TabPFN v2 | 10,000 | The [local v2 release](https://docs.priorlabs.ai/models) and its [real-data checkpoint](https://huggingface.co/Prior-Labs/TabPFN-v2-clf). |
-| TabPFN v2.5 and v2.6 | 50,000 each | The model cards ([v2.5](https://huggingface.co/Prior-Labs/tabpfn_2_5), [v2.6](https://huggingface.co/Prior-Labs/tabpfn_2_6)) recommend at most 50,000 rows. The [local model specifications](https://docs.priorlabs.ai/models) allow 100,000: set `general.sample_size` to use more rows. TALENT defaults to `ignore_pretraining_limits=True` for both adapters. |
+| TabPFN v2.5 | 100,000 | Preserves TALENT's existing evaluation budget. Set `general.sample_size=50000` to follow the [model card](https://huggingface.co/Prior-Labs/tabpfn_2_5). |
+| TabPFN v2.6 | 50,000 | Follows the [model card](https://huggingface.co/Prior-Labs/tabpfn_2_6). Both adapters support `general.sample_size` and default to `ignore_pretraining_limits=True`. |
 | TabPFN v3 and v3.5 | 1,000,000 each | [Prior Labs' local model specifications](https://docs.priorlabs.ai/models). Feasible combinations of rows and features depend on the version and available memory. |
 | Mitra v1 | 10,000 | [AutoGluon's v1 fit guard](https://auto.gluon.ai/stable/tutorials/tabular/tabular-foundational-models.html). TALENT's default prediction support is 8,192 rows. |
 | Mitra-v2 | Full fold | The [authors' release](https://huggingface.co/autogluon/mitra-finetune) specifies a prediction support budget of 16,384 rows for binary and 32,768 for multiclass and regression. TALENT uses these budgets in its zero-shot adapter and balances a sampled binary support. Set `general.max_samples_support` to change this budget for either Mitra version. |

@@ -45,6 +45,7 @@ class CheckpointTests(unittest.TestCase):
 
             def fit(self, X, y, eval_set):
                 self.predictor_configs_ = [{"checkpoint": path} for path in members]
+                self.predictors_ = [object() for _ in members]
 
             def predict_proba(self, X):
                 return np.tile([0.6, 0.4], (len(X), 1))
@@ -61,6 +62,7 @@ class CheckpointTests(unittest.TestCase):
                                 save_path=self.path, device="cpu", measure=True, hash_checkpoint=True)
         record = result.measurements["seeds"][0]
         for source in (result.provenance, record):
+            self.assertEqual(source["fitted_n_estimators"], len(members))
             self.assertIsNone(source["checkpoint"])
             self.assertEqual(source["checkpoint_members"], list(map(str, members)))
         self.assertIsNone(record["checkpoint_sha256"])
@@ -80,7 +82,8 @@ class CheckpointTests(unittest.TestCase):
                 study.tell(trial, 0.0)
             return candidates[0][0]
 
-        for supplied in (None, {"general": {"model_path": str(self.local)}},
+        for supplied in (None, {"general": {"model_path": str(self.local), "n_estimators": 1},
+                                "model": {"n_ensemble": 12}},
                          {"model": {"checkpoint": str(self.local)}}):
             candidates = []
             args = TALENT.build_args("iltm", device="cpu", config=supplied, save_path=self.path)
@@ -91,6 +94,11 @@ class CheckpointTests(unittest.TestCase):
             if supplied is None:
                 self.assertEqual({p["checkpoint_mix"] for _, p in candidates}, {None, "default"})
             for config, params in candidates:
+                if supplied and "general" in supplied:
+                    self.assertNotIn("n_ensemble", params)
+                    self.assertEqual(config["model"]["n_ensemble"], 1)
+                else:
+                    self.assertIn("n_ensemble", params)
                 if supplied:
                     self.assertEqual(config["general"]["model_path"], str(self.local))
                     self.assertNotIn("checkpoint_mix", params)

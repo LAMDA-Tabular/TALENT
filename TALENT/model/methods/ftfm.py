@@ -28,14 +28,15 @@ class FTFMMethod(SklearnFoundationMethod):
         general = self.args.config.get("general", {}) or {}
         if general.get("model_path") is not None:
             checkpoint = Path(general["model_path"]).expanduser()
-            if not checkpoint.is_dir():
-                raise FileNotFoundError("FTFM's model_path must name an existing checkpoint directory.")
             self.resolved_checkpoint_repo = self.resolved_checkpoint_revision = None
         else:
             revision = general.get("revision") or _CHECKPOINT_REVISION
             checkpoint = download_checkpoint(repo_id=_CHECKPOINT_REPO, revision=revision)
             self.resolved_checkpoint_repo = _CHECKPOINT_REPO
             self.resolved_checkpoint_revision = revision
+        for filename in ("config.json", "model.safetensors"):
+            if not (Path(checkpoint) / filename).is_file():
+                raise FileNotFoundError(f"FTFM checkpoint directory {checkpoint} is missing {filename}.")
         self.resolved_checkpoint = str(checkpoint)
 
         self.model = FTFMEnsembleClassifier(
@@ -44,6 +45,7 @@ class FTFMMethod(SklearnFoundationMethod):
             device=str(self.args.device),
             random_state=self.args.seed,
             model_path=str(checkpoint),
+            allow_auto_download=False,
         )
 
     def _fit_model(self, X, y):

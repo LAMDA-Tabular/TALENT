@@ -422,11 +422,11 @@ _METHODS_DEEP = [
     _spec("tabpfn_v2_5", "TALENT.model.methods.tabpfn_v2_5", "TabPFNv2_5Method",
           _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",
-          supports_hpo=False, train_row_limit=50_000,
+          supports_hpo=False, train_row_limit=100_000,
           backend_distribution="tabpfn",
           weights=_TABPFN_WEIGHTS,
           notes="TabPFN v2.5 (PriorLabs Nov 2025; external `tabpfn>=8.0.0`, pinned via "
-                "ModelVersion.V2_5). The model card recommends at most 50k rows."),
+                "ModelVersion.V2_5). TALENT keeps the existing 100k training-row budget."),
     _spec("tabpfn_v2_6", "TALENT.model.methods.tabpfn_v2_6", "TabPFNv2_6Method",
           _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
           normalization="none", num_policy="none",

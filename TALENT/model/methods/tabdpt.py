@@ -31,6 +31,9 @@ class TabDPTMethod(SklearnFoundationMethod):
     """TabDPT (tabular foundation model with retrieval + ICL)."""
 
     EAGER_CHECKPOINT_LOAD = False
+    DEFAULT_CONTEXT_SIZE = 2048
+    DEFAULT_REGRESSION_ENSEMBLES = 2
+    DEFAULT_INIT_OPTIONS = {}
 
     def construct_model(self, model_config=None, cat_indices=None):
         try:
@@ -47,9 +50,9 @@ class TabDPTMethod(SklearnFoundationMethod):
         general = self.args.config.get('general', {}) or {}
         self._predict_kwargs = {
             "n_ensembles": resolve_n_estimators(
-                self.args, 8 if not self.is_regression else 2, "n_ensembles"
+                self.args, self.DEFAULT_REGRESSION_ENSEMBLES if self.is_regression else 8, "n_ensembles"
             ),
-            "context_size": general.get("context_size", 2048),
+            "context_size": general.get("context_size", self.DEFAULT_CONTEXT_SIZE),
             "seed": general.get("seed", self.args.seed),
         }
         if not self.is_regression:
@@ -61,7 +64,7 @@ class TabDPTMethod(SklearnFoundationMethod):
 
         # Constructor options (tabdpt>=1.2). `context_reduction="retrieval"`
         # keeps the kNN-retrieved context of tabdpt<=1.1, whose default it was.
-        init_kwargs = {"device": str(self.args.device)}
+        init_kwargs = {"device": str(self.args.device), **self.DEFAULT_INIT_OPTIONS}
         for k in ("context_reduction", "normalizer", "missing_indicators", "clip_sigma",
                   "feature_reduction", "faiss_metric", "use_flash", "compile", "verbose"):
             if k in general:
@@ -142,6 +145,9 @@ class TabDPTTurboMethod(_VersionedTabDPTMethod):
     METHOD_NAME = "tabdpt_turbo"
     BACKEND_SERIES = "1.2"
     CHECKPOINT = "tabdpt1_2.safetensors"
+    DEFAULT_CONTEXT_SIZE = None
+    DEFAULT_REGRESSION_ENSEMBLES = 8
+    DEFAULT_INIT_OPTIONS = {"context_reduction": "subsample", "compile": False}
 
 
 class TabDPTv13Method(_VersionedTabDPTMethod):

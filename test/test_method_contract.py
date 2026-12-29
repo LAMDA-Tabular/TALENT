@@ -39,13 +39,13 @@ class MethodContractTest(unittest.TestCase):
                 self.assertIn("model", config("default", name)[name])
 
     def test_tabpfn_release_and_training_limit(self):
-        for name, version in (("tabpfn_v2_5", "V2_5"), ("tabpfn_v2_6", "V2_6")):
+        for name, version, limit in (("tabpfn_v2_5", "V2_5", 100_000), ("tabpfn_v2_6", "V2_6", 50_000)):
             with self.subTest(method=name), tempfile.TemporaryDirectory() as path:
                 args = TALENT.build_args(name, device="cpu", save_path=path)
                 method = METHOD_REGISTRY[name].get_class()(args, is_regression=False)
                 self.assertEqual(method.MODEL_VERSION, version)
                 self.assertFalse(method.ALLOW_UNPINNED_FALLBACK)
-                self.assertEqual(method.resolve_sample_size(120_000), 50_000)
+                self.assertEqual(method.resolve_sample_size(120_000), limit)
                 args.config["general"]["sample_size"] = 80_000
                 self.assertEqual(method.resolve_sample_size(120_000), 80_000)
 

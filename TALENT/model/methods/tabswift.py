@@ -60,6 +60,12 @@ class TabSwiftMethod(SklearnFoundationMethod):
             verbose=False,                    # print progress messages
         )
 
+    def _fit_model(self, X, y):
+        super()._fit_model(X, y)
+        # Small feature sets may yield fewer distinct views than requested.
+        offsets = self.model.ensemble_generator_.class_shift_offsets_
+        self.fitted_n_estimators = sum(len(group) for group in offsets.values())
+
     def _predict_raw(self, X):
         predictions = super()._predict_raw(X)
         return predictions.reshape(-1) if self.is_regression else predictions
