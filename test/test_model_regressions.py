@@ -83,6 +83,32 @@ class DistributionTests(unittest.TestCase):
         # Query rows at prediction time are allowed to match training features.
         self.assertEqual(set(method.get_meta_feature_regression(x)[0, 0, 0, 6:].tolist()), set(ids))
 
+    def test_tabptm_classification_keeps_unsampled_duplicates(self):
+        from TALENT.model.lib.tabptm.utils_tabptm import prepare_meta_feature, TabPTMData
+        from TALENT.model.methods.tabptm import TabPTMMethod
+
+        x = torch.tensor([[0.], [0.], [3.], [5.], [1.], [2.], [4.], [6.]], dtype=torch.double)
+        y = torch.tensor([0, 0, 0, 0, 1, 1, 1, 1])
+        args = SimpleNamespace(centers_num=3, seed=0)
+        centers, ids = prepare_meta_feature({"train": x.numpy()}, {"train": y.numpy()}, args,
+                                            return_indices=True)
+        self.assertEqual(sum(i in ids[0] for i in (0, 1)), 1)
+        method = object.__new__(TabPTMMethod)
+        method.distance, method.numK, method.mi = "maneucbra", 4, torch.ones(1)
+        method.centers = [torch.from_numpy(c) for c in centers]
+        method.center_indices = [torch.from_numpy(i) for i in ids]
+        data = TabPTMData(SimpleNamespace(is_regression=False), {"train": x}, {"train": y},
+                          {}, "train", return_index=True)
+        loader = torch.utils.data.DataLoader(data, batch_size=2, sampler=[1, 0])
+        rows, labels, indices = next(iter(loader))
+        train = method.get_meta_feature_allclass(rows, labels, is_training=True, row_indices=indices)
+        for row, index in zip(train, indices.tolist()):
+            nearest = row[0, :, 0]
+            self.assertTrue((nearest > 0).all() if index in ids[0] else (nearest == 0).all())
+        self.assertTrue((method.get_meta_feature_allclass(rows)[:, 0, :, 0] == 0).all())
+        with self.assertRaisesRegex(ValueError, "row index"):
+            method.get_meta_feature_allclass(rows, labels, is_training=True)
+
     def test_tabptm_bray_curtis_handles_zero_and_opposite_rows(self):
         from TALENT.model.methods.tabptm import TabPTMMethod
 
@@ -238,7 +264,9 @@ class DistributionTests(unittest.TestCase):
         torch.testing.assert_close(features[:, 0, 0, :4], expected)
         self.assertEqual(features[:, :, 0, 5].argmax(dim=1).tolist(), [0, 1])
         method.numK = 2
-        features = TabPTMMethod.get_meta_feature_allclass(method, rows, torch.tensor([0, 0]), True)
+        method.center_indices = [torch.tensor([0, 1]), torch.tensor([2, 3]), torch.tensor([4])]
+        features = TabPTMMethod.get_meta_feature_allclass(method, rows, torch.tensor([0, 0]), True,
+                                                         row_indices=torch.tensor([0, 5]))
         torch.testing.assert_close(features[:, 0, 0, 0], torch.tensor([1., 0.], dtype=torch.double))
 
     def test_tabptm_redistributes_missing_and_remainder_slots(self):
@@ -249,7 +277,9 @@ class DistributionTests(unittest.TestCase):
             centers=[torch.arange(a, b).float()[:, None] for a, b in [(1, 11), (11, 26), (31, 46)]],
         )
         rows = torch.tensor([[0.], [1.]])
-        features = TabPTMMethod.get_meta_feature_allclass(method, rows, torch.tensor([0, 0]), True)
+        method.center_indices = [c[:, 0].long() for c in method.centers]
+        features = TabPTMMethod.get_meta_feature_allclass(method, rows, torch.tensor([0, 0]), True,
+                                                         row_indices=torch.tensor([0, 1]))
         self.assertEqual((features[:, :, 0, 32:] == 1).sum(-1).tolist(), [[10, 12, 10], [9, 13, 10]])
         self.assertEqual(features[0, 0, 0, :32].tolist(), list(range(1, 23)) + list(range(31, 41)))
         self.assertEqual(features[1, 0, 0, :32].tolist(), list(range(1, 23)) + list(range(30, 40)))

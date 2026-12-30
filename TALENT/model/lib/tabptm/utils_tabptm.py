@@ -4,13 +4,16 @@ import torch
 from torch.utils.data import Dataset
 import typing as ty
 ArrayDict = ty.Dict[str, np.ndarray]
-def prepare_meta_feature(X, Y, args):
-    # get same-class mask
+def prepare_meta_feature(X, Y, args, *, return_indices=False):
     X_train, Y_train =  X['train'], Y['train']
-    num_class = np.unique(Y_train).shape[0]
-    X_train_split = [X_train[Y_train == k, :] for k in range(num_class)]
-    centers = [sklearn.utils.resample(X_c, replace=False, n_samples=np.minimum(args.centers_num, X_c.shape[0]), random_state=args.seed) for X_c in X_train_split]     
-    return centers
+    indices = []
+    for label in np.unique(Y_train):
+        rows = np.flatnonzero(Y_train == label)
+        indices.append(sklearn.utils.resample(
+            rows, replace=False, n_samples=min(args.centers_num, len(rows)), random_state=args.seed,
+        ))
+    centers = [X_train[ids] for ids in indices]
+    return (centers, indices) if return_indices else centers
 
 def prepare_meta_feature_regression(X, Y, args, dataname=None, is_meta=False, *, return_indices=False):
     X_train, Y_train =  X['train'], Y['train']

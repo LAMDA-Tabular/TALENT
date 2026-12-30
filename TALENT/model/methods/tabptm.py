@@ -53,7 +53,8 @@ class TabPTMMethod(Method):
             else:
                 self.criterion = F.cross_entropy
                 self.d_out = len(np.unique(self.y['train']))
-                self.centers = prepare_meta_feature(self.N, self.y, self.args)
+                self.centers, indices = prepare_meta_feature(self.N, self.y, self.args, return_indices=True)
+                self.center_indices = [torch.as_tensor(ids, device=self.args.device) for ids in indices]
                 mi = mutual_info_classif(self.N['train'], self.y['train'])
                 mi = mi / mi.sum() if mi.sum() else np.full_like(mi, 1 / len(mi))
                 self.mi = torch.from_numpy(mi).double().to(self.args.device)
@@ -69,8 +70,7 @@ class TabPTMMethod(Method):
             self.centers = [
                 torch.as_tensor(c, dtype=torch.float64, device=self.args.device) for c in self.centers
             ]
-            trainset = TabPTMData(self.D, self.N, self.y, self.y_info, 'train',
-                                  return_index=self.is_regression)
+            trainset = TabPTMData(self.D, self.N, self.y, self.y_info, 'train', return_index=True)
             valset = TabPTMData(self.D, self.N, self.y, self.y_info, 'val')
             self.train_loader = DataLoader(dataset=trainset, batch_size=self.args.batch_size, shuffle=True, num_workers=0)        
             self.val_loader = DataLoader(dataset=valset, batch_size=2048, shuffle=False, num_workers=0) 
@@ -293,8 +293,12 @@ class TabPTMMethod(Method):
 
         return X_meta
 
-    def get_meta_feature_allclass(self, X, y=None, is_training=False):
+    def get_meta_feature_allclass(self, X, y=None, is_training=False, *, row_indices=None):
         # get pairwise distance matrix
+        if is_training:
+            if row_indices is None or row_indices.shape != (len(X),):
+                raise ValueError("TabPTM training requires a row index per query")
+            row_indices = row_indices.to(X.device)
         distance_list = [self.distance[i:i+3] for i in range(0, len(self.distance), 3)]
         numK = self.numK
         distance_pos_list = []
@@ -320,14 +324,17 @@ class TabPTMMethod(Method):
                 count = min(numK + int(is_training), centers_c.shape[0])
                 if count == 0:
                     raise ValueError("TabPTM needs at least one centre per class")
-                nearest = distance_pos_c.topk(count, largest=False).values
                 positions = torch.arange(numK, device=X.device).expand(len(X), -1)
                 if is_training:
-                    # Exclude a matching training centre for that query only.
-                    match = (y.reshape(-1, 1) == c_index) & (nearest[:, :1] < 1e-6)
+                    # Put the query's own centre first, then skip that slot.
+                    # Other rows may be identical or have infinite Bray-Curtis distance.
+                    own = row_indices[:, None] == self.center_indices[c_index][None, :]
+                    distance_pos_c.masked_fill_(own, -torch.inf)
+                    match = own.any(dim=1, keepdim=True)
                     if count == 1 and match.any():
                         raise ValueError("TabPTM needs two centres to exclude a training match")
                     positions = positions + match.long()
+                nearest = distance_pos_c.topk(count, largest=False).values
                 topk_pos_c = nearest.gather(1, positions.clamp_max(count - 1))
 
                 distance_pos_c_list.append(topk_pos_c)
@@ -380,17 +387,15 @@ class TabPTMMethod(Method):
     def train_epoch(self, epoch):
         self.model.train()
         tl = Averager()
-        for i, batch in enumerate(self.train_loader, 1):
+        for i, (X, y, row_indices) in enumerate(self.train_loader, 1):
             self.train_step = self.train_step + 1
             # get meta-feature
             if self.is_regression:
-                X, y, row_indices = batch
                 X_meta = self.get_meta_feature_regression(X, is_training=True, row_indices=row_indices)
                 pred = self.model(X_meta)
                 loss = self.criterion(pred, y.to(pred.dtype).reshape_as(pred))
             else:
-                X, y = batch
-                X_meta = self.get_meta_feature_allclass(X, y, is_training=True)
+                X_meta = self.get_meta_feature_allclass(X, y, is_training=True, row_indices=row_indices)
                 pred = self.model(X_meta)
                 loss = self.criterion(pred, y)
 
