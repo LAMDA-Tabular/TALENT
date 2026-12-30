@@ -28,6 +28,7 @@ from .constants import (
 )
 from .model.bar_distribution import FullSupportBarDistribution
 from .model.loading import download_model, load_model
+from TALENT.model.lib.tabpfn_checkpoint import checkpoint_available
 
 from TALENT.model.lib.sklearn_compat import validate_data
 
@@ -268,10 +269,10 @@ def load_model_criterion_config(
     print(f"Loading model from {model_path}...")
 
     model_dir.mkdir(parents=True, exist_ok=True)
-    if not model_path.exists():
+    if not checkpoint_available(model_path):
         if not download:
             raise ValueError(
-                f"Model path does not exist and downloading is disabled"
+                f"Model path does not exist or is incomplete and downloading is disabled"
                 f"\nmodel path: {model_path}",
             )
 

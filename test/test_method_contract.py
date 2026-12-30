@@ -90,6 +90,7 @@ class CheckpointAccessTest(unittest.TestCase):
             cached.write_bytes(b"fixture")
             hub.try_to_load_from_cache.side_effect = None
             hub.try_to_load_from_cache.return_value = str(cached)
+            target.write_bytes(b"PK")
             self.assertEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
             hub.hf_hub_download.assert_not_called()
             self.assertEqual(cached.read_bytes(), b"fixture")
@@ -100,6 +101,47 @@ class CheckpointAccessTest(unittest.TestCase):
             hub.try_to_load_from_cache.assert_not_called()
             hub.hf_hub_download.assert_not_called()
             direct.assert_not_called()
+
+    def test_tabpfn_failed_downloads_do_not_poison_cache(self):
+        import os
+        from TALENT.model.lib.tabpfn.utils import load_model_workflow
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model import loading
+
+        flags = {"HF_HUB_OFFLINE": "0", "TRANSFORMERS_OFFLINE": "0"}
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, flags), patch("requests.get") as get:
+            get.return_value.status_code = 503
+            get.return_value.content = b"temporary failure"
+            for _ in range(2):
+                with self.assertRaisesRegex(OSError, "503"):
+                    load_model_workflow(0, 42, "", work)
+            self.assertEqual(get.call_count, 2)
+            self.assertFalse(list(Path(work).rglob("*.cpkt")))
+            target = Path(work) / "tabpfn-v2-regressor.ckpt"
+            def broken_download(*, filename, local_dir, **kwargs):
+                path = Path(local_dir) / filename
+                path.write_bytes(b"PK")
+                return str(path)
+
+            from unittest.mock import Mock
+            hub = Mock()
+            hub.hf_hub_download.side_effect = broken_download
+            with patch.dict(sys.modules, {"huggingface_hub": hub}), \
+                    patch.object(loading.urllib.request, "urlopen") as urlopen:
+                response = urlopen.return_value.__enter__.return_value
+                response.status = 200
+                response.headers = {"Content-Length": "15"}
+                for content in (b"", b"partial", b"PK\x03\x04" + bytes(11)):
+                    response.read.return_value = content
+                    self.assertNotEqual(loading.download_model(target, version="v2", which="regressor"), "ok")
+                    self.assertFalse(target.exists())
+                response.headers = {}
+                response.read.return_value = b"fixture"
+                target.write_bytes(b"previous")
+                with patch("os.fsync", side_effect=OSError("disk full")):
+                    self.assertNotEqual(loading.download_model(target, version="v2", which="regressor"), "ok")
+                self.assertEqual(target.read_bytes(), b"previous")
+                self.assertFalse(list(Path(work).glob(".talent-tmp-*")))
+                self.assertEqual(hub.hf_hub_download.call_count, 4)
 
     def test_tabpfn_v2_online_download_preserves_sibling_config(self):
         import os

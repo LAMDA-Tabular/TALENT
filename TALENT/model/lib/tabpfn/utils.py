@@ -20,6 +20,7 @@ from sklearn.utils.validation import check_X_y, check_array, check_is_fitted
 from sklearn.utils import column_or_1d
 
 from TALENT.model.method_registry import offline_weights_only
+from TALENT.model.lib.tabpfn_checkpoint import checkpoint_available, save_checkpoint_response
 
 from . import transformer
 from . import encoders
@@ -169,7 +170,7 @@ def load_model_workflow(i, e, add_name, base_path, device='cpu', eval_addition='
 
     def check_file(e):
         model_file, model_path, results_file = get_file(e)
-        if not Path(model_path).is_file():  # or Path(results_file).is_file():
+        if not checkpoint_available(Path(model_path)):
             if offline_weights_only():
                 raise FileNotFoundError("TabPFN checkpoint unavailable in offline mode")
             print('We have to download the TabPFN, as there is no checkpoint at ', model_path)
@@ -177,8 +178,9 @@ def load_model_workflow(i, e, add_name, base_path, device='cpu', eval_addition='
             import requests
             url = 'https://github.com/PriorLabs/TabPFN/raw/refs/tags/v1.0.0/tabpfn/models_diff/prior_diff_real_checkpoint_n_0_epoch_42.cpkt'
             r = requests.get(url, allow_redirects=True)
-            os.makedirs(os.path.dirname(model_path), exist_ok=True)
-            open(model_path, 'wb').write(r.content)
+            if r.status_code != 200:
+                raise OSError(f"TabPFN checkpoint download failed (HTTP {r.status_code})")
+            save_checkpoint_response(Path(model_path), r.content, r.headers)
         return model_file, model_path, results_file
 
     model_file = None

@@ -20,6 +20,7 @@ import torch
 from torch import nn
 
 from TALENT.model.method_registry import download_from_hf_hub, offline_weights_only
+from TALENT.model.lib.tabpfn_checkpoint import checkpoint_available, save_checkpoint_response
 
 from .bar_distribution import FullSupportBarDistribution
 from .config import InferenceConfig
@@ -132,23 +133,18 @@ def _try_huggingface_downloads(
     base_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        if offline_weights_only():
-            # local_dir bypasses the standard Hub cache in offline mode.
-            cached = download_from_hf_hub(source.repo_id, filename)
-            # Preserve the Hub snapshot and never expose a partial checkpoint.
-            with TemporaryDirectory(dir=base_path.parent) as work:
+        # Stage both paths beside the destination so replacement is atomic.
+        with TemporaryDirectory(dir=base_path.parent) as work:
+            if offline_weights_only():
+                # local_dir bypasses the standard Hub cache in offline mode.
+                cached = download_from_hf_hub(source.repo_id, filename)
                 staged = Path(work) / filename
                 copyfile(cached, staged)
-                staged.replace(base_path)
-            return
-
-        local_path = hf_hub_download(
-            repo_id=source.repo_id,
-            filename=filename,
-            local_dir=base_path.parent,
-        )
-        if Path(local_path) != base_path:
-            Path(local_path).rename(base_path)
+            else:
+                staged = Path(hf_hub_download(repo_id=source.repo_id, filename=filename, local_dir=work))
+            if not checkpoint_available(staged):
+                raise OSError("Incomplete checkpoint")
+            staged.replace(base_path)
 
         logger.info(f"Successfully downloaded to {base_path}")
     except Exception as e:
@@ -188,7 +184,7 @@ def _try_direct_downloads(
                 raise URLError(
                     f"HTTP {response.status} when downloading from {model_url}",
                 )
-            base_path.write_bytes(response.read())
+            save_checkpoint_response(base_path, response.read(), response.headers)
 
         logger.info(f"Successfully downloaded to {base_path}")
     except Exception as e:
@@ -221,7 +217,7 @@ def download_model(
     except ValueError as e:
         return [e]
 
-    if offline_weights_only() and to.is_file() and (not model_name or model_name in model_source.filenames):
+    if offline_weights_only() and checkpoint_available(to) and (not model_name or model_name in model_source.filenames):
         return "ok"
 
     try:
