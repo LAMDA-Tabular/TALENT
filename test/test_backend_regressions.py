@@ -83,6 +83,25 @@ class BackendTests(unittest.TestCase):
             steps = list(predictor._steps_with_seeds(1, pipe))
             self.assertEqual([seed for _, seed in steps if seed is not None], [4, 5, 6, 7])
 
+    def test_limix_feature_retrieval_maps_groups_to_real_columns(self):
+        from TALENT.model.lib.limix.inference.preprocess import SubSampleData
+
+        for n in (1, 2):
+            # Two training rows and five columns. The third group is padded,
+            # and the highest-scoring token is the target, not an input.
+            x = torch.arange(10.).reshape(2, 5)
+            scores = torch.zeros(n, 4, 4)
+            scores[:, -1] = torch.tensor([.1, .2, .3, .4])
+            for budget, expected in ((1, [4]), (3, [2, 3, 4]), (10, [0, 1, 2, 3, 4])):
+                step = SubSampleData("feature", features_per_group=2)
+                step.fit(x, feature_attention_score=scores, subsample_ratio=budget)
+                actual = step.transform(x[:n])
+                np.testing.assert_array_equal(actual, torch.cat([x, x[:n]])[:, expected].numpy())
+            step.fit(x[:, :1], feature_attention_score=scores[:, -2:, -2:], subsample_ratio=.5)
+            self.assertEqual(step.transform(x[:n, :1]).shape, (2 + n, 1))
+            with self.assertRaisesRegex(ValueError, "column groups"):
+                step.fit(x, feature_attention_score=scores[:, :2, :2])
+
     def test_limix_mixed_retrieval_keeps_query_and_feature_axes(self):
         from TALENT.model.lib.limix.inference import inference_method as im
         from TALENT.model.lib.limix.inference.preprocess import SubSampleData

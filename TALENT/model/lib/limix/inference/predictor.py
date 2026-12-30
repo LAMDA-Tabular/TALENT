@@ -119,7 +119,7 @@ class LimiXPredictor:
                 pipeline.append(
                     InferenceAttentionMap(model_path, retrieval_config["calculate_feature_attention"],
                                           retrieval_config["calculate_sample_attention"]))
-                pipeline.append(SubSampleData(retrieval_config["subsample_type"], retrieval_config["use_type"]))
+                pipeline.append(self._retrieval_step(retrieval_config, pipeline[-1]))
             pipeline.append(FilterValidFeatures())
             pipeline.append(RebalanceFeatureDistribution(**inference_config_item['RebalanceFeatureDistribution']))
             pipeline.append(CategoricalFeatureEncoder(**inference_config_item['CategoricalFeatureEncoder']))
@@ -139,9 +139,14 @@ class LimiXPredictor:
                 pipeline.append(
                     InferenceAttentionMap(model_path, retrieval_config["calculate_feature_attention"],
                                           retrieval_config["calculate_sample_attention"]))
-                pipeline.append(SubSampleData(retrieval_config["subsample_type"], retrieval_config["use_type"]))
+                pipeline.append(self._retrieval_step(retrieval_config, pipeline[-1]))
             self.preprocess_pipelines.append(pipeline)
 
+
+    @staticmethod
+    def _retrieval_step(config, attention):
+        group_size = attention.model.features_per_group if config["subsample_type"] == "feature" else 1
+        return SubSampleData(config["subsample_type"], config["use_type"], features_per_group=group_size)
 
     def _steps_with_seeds(self, id_pipe, pipe):
         # Retrieval can precede or follow the four seeded preprocessing steps.
