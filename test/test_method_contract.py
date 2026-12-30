@@ -21,6 +21,35 @@ def config(kind, name):
 
 
 class CheckpointAccessTest(unittest.TestCase):
+    @staticmethod
+    def _checkpoint(*, legacy=False):
+        from io import BytesIO
+        import torch
+
+        stream = BytesIO()
+        torch.save({"weight": torch.arange(3)}, stream, _use_new_zipfile_serialization=not legacy)
+        return stream.getvalue()
+
+    def test_checkpoint_container_validation(self):
+        from zipfile import ZipFile
+        from TALENT.model.lib.tabpfn_checkpoint import checkpoint_available, save_checkpoint_response
+
+        with tempfile.TemporaryDirectory() as work:
+            target = Path(work) / "model.ckpt"
+            with ZipFile(target, "w") as archive:
+                archive.writestr("other.txt", b"unrelated")
+            self.assertFalse(checkpoint_available(target))
+            for legacy in (True, False):
+                content = self._checkpoint(legacy=legacy)
+                save_checkpoint_response(target, content, {"Content-Length": str(len(content))})
+                self.assertTrue(checkpoint_available(target))
+                for headers, body in (({}, b'{"error":"unavailable"}'), ({}, b"service unavailable"),
+                                      ({"Content-Type": "application/problem+json"}, content),
+                                      ({"Content-Type": "text/html; charset=utf-8"}, content)):
+                    with self.assertRaises(OSError):
+                        save_checkpoint_response(target, body, headers)
+                    self.assertEqual(target.read_bytes(), content)
+
     def test_hub_defaults_and_offline_cache(self):
         import os
         from unittest.mock import Mock
@@ -87,15 +116,16 @@ class CheckpointAccessTest(unittest.TestCase):
             self.assertFalse(target.exists())
             cached = Path(work) / "hub" / target.name
             cached.parent.mkdir()
-            cached.write_bytes(b"fixture")
+            fixture = self._checkpoint()
+            cached.write_bytes(fixture)
             hub.try_to_load_from_cache.side_effect = None
             hub.try_to_load_from_cache.return_value = str(cached)
             target.write_bytes(b"PK")
             self.assertEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
             hub.hf_hub_download.assert_not_called()
-            self.assertEqual(cached.read_bytes(), b"fixture")
+            self.assertEqual(cached.read_bytes(), fixture)
             self.assertEqual(cfg.read_text(encoding="utf-8"), "existing")
-            self.assertEqual(target.read_bytes(), b"fixture")
+            self.assertEqual(target.read_bytes(), fixture)
             hub.try_to_load_from_cache.reset_mock()
             self.assertEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
             hub.try_to_load_from_cache.assert_not_called()
@@ -135,7 +165,7 @@ class CheckpointAccessTest(unittest.TestCase):
                     self.assertNotEqual(loading.download_model(target, version="v2", which="regressor"), "ok")
                     self.assertFalse(target.exists())
                 response.headers = {}
-                response.read.return_value = b"fixture"
+                response.read.return_value = self._checkpoint()
                 target.write_bytes(b"previous")
                 with patch("os.fsync", side_effect=OSError("disk full")):
                     self.assertNotEqual(loading.download_model(target, version="v2", which="regressor"), "ok")
@@ -143,14 +173,41 @@ class CheckpointAccessTest(unittest.TestCase):
                 self.assertFalse(list(Path(work).glob(".talent-tmp-*")))
                 self.assertEqual(hub.hf_hub_download.call_count, 4)
 
+    def test_tabpfn_json_error_is_not_a_cached_checkpoint(self):
+        import os
+        from unittest.mock import Mock
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model import loading
+
+        flags = {"HF_HUB_OFFLINE": "0", "TRANSFORMERS_OFFLINE": "0"}
+        hub = Mock()
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, flags), \
+                patch.dict(sys.modules, {"huggingface_hub": hub}), \
+                patch.object(loading.urllib.request, "urlopen") as urlopen:
+            target = Path(work) / "tabpfn-v2-classifier.ckpt"
+            error = b'{"error":"unavailable"}'
+            hub.hf_hub_download.side_effect = OSError
+            response = urlopen.return_value.__enter__.return_value
+            response.status = 200
+            response.headers = {"Content-Type": "application/json"}
+            response.read.return_value = error
+            self.assertNotEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
+            self.assertFalse(target.exists())
+            target.write_bytes(error)
+            hub.try_to_load_from_cache.return_value = str(target)
+            with patch.dict(os.environ, {"HF_HUB_OFFLINE": "1"}):
+                self.assertNotEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
+            self.assertEqual(urlopen.call_count, 1)
+
     def test_tabpfn_v2_online_download_preserves_sibling_config(self):
         import os
         from unittest.mock import Mock
         from TALENT.model.lib.tabpfn_v2.tabpfn.model import loading
 
+        fixture = self._checkpoint()
+
         def download(*, filename, local_dir, **kwargs):
             path = Path(local_dir) / filename
-            path.write_bytes(b"fixture")
+            path.write_bytes(fixture)
             return str(path)
 
         flags = {"HF_HUB_OFFLINE": "0", "TRANSFORMERS_OFFLINE": "0"}
@@ -162,12 +219,13 @@ class CheckpointAccessTest(unittest.TestCase):
                     patch.object(loading.urllib.request, "urlopen") as urlopen:
                 response = urlopen.return_value.__enter__.return_value
                 response.status = 200
-                response.read.return_value = b"fixture"
+                response.headers = {}
+                response.read.return_value = fixture
                 target = Path(work) / "tabpfn-v2-regressor.ckpt"
                 cfg = target.with_name("config.json")
                 cfg.write_bytes(b"existing")
                 self.assertEqual(loading.download_model(target, version="v2", which="regressor"), "ok")
-                self.assertEqual(target.read_bytes(), b"fixture")
+                self.assertEqual(target.read_bytes(), fixture)
                 self.assertEqual(cfg.read_bytes(), b"existing")
                 self.assertEqual(hub.hf_hub_download.call_count, 1)
                 self.assertEqual(urlopen.call_count, int(fallback))
