@@ -56,6 +56,27 @@ class BackendTests(unittest.TestCase):
                 with self.subTest(dtype=dtype, fn=fn.__name__):
                     torch.testing.assert_close(fn(logits).double(), fn(logits.double()), atol=1e-5, rtol=1e-5)
 
+    def test_tabpfn_pdf_does_not_update_bucket_losses(self):
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model.bar_distribution import FullSupportBarDistribution
+
+        law = FullSupportBarDistribution(torch.tensor([-2., 0., 2., 4.]))
+        targets = torch.tensor([-3., .5, 1., 5.], dtype=torch.float64)
+        for dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64):
+            with self.subTest(dtype=dtype):
+                logits = torch.tensor([[0., 1., 2.]] * 4, dtype=dtype, requires_grad=True)
+                before = law.losses_per_bucket.clone()
+                pdf = law.pdf(logits, targets)
+                torch.testing.assert_close(law.losses_per_bucket, before)
+                loss = law(logits, targets)
+                torch.testing.assert_close(pdf, (-loss).exp())
+                increments = torch.stack([loss[0], loss[1:3].sum(), loss[3]]).float() / 4
+                torch.testing.assert_close(law.losses_per_bucket, before + increments)
+                loss.mean().backward()
+                self.assertTrue(logits.grad.isfinite().all())
+        before = law.losses_per_bucket.clone()
+        self.assertTrue(law(logits, torch.full_like(targets, torch.nan)).eq(0).all())
+        torch.testing.assert_close(law.losses_per_bucket, before)
+
     def test_tabpfn_zero_features_and_nondefault_device(self):
         from TALENT.model.lib.tabpfn_v2.tabpfn.model.encoders import VariableNumFeaturesEncoderStep
         from TALENT.model.lib.tabpfn_v2.tabpfn.model.memory import MemoryUsageEstimator

@@ -535,6 +535,26 @@ class FullSupportBarDistribution(BarDistribution):
         result = torch.where(idx == 0, lower, torch.where(idx == self.num_bars - 1, upper, middle))
         return result.squeeze(-1)
 
+    def _negative_log_density(self, logits: torch.Tensor, y: torch.Tensor):
+        """Share the density between training and read-only PDF evaluation."""
+        assert self.num_bars > 1 and logits.shape[-1] == self.num_bars
+        dtype = torch.promote_types(torch.promote_types(logits.dtype, self.borders.dtype), torch.float32)
+        dtype = torch.promote_types(dtype, y.dtype)
+        borders = self.borders.to(device=logits.device, dtype=dtype)
+        y = y.to(borders).reshape(logits.shape[:-1]).clone()
+        ignored = self.ignore_init(y)
+        idx = (torch.searchsorted(borders, y) - 1).clamp(0, self.num_bars - 1)
+        log_mass = logits.log_softmax(-1, dtype=dtype).gather(-1, idx.unsqueeze(-1)).squeeze(-1)
+
+        widths = borders.diff()
+        left = self.halfnormal_with_p_weight_before(widths[0])
+        right = self.halfnormal_with_p_weight_before(widths[-1])
+        log_density = -widths[idx].log()
+        log_density = torch.where(idx == 0, left.log_prob((borders[1] - y).clamp_min(0)), log_density)
+        log_density = torch.where(idx == self.num_bars - 1,
+                                  right.log_prob((y - borders[-2]).clamp_min(0)), log_density)
+        return -(log_mass + log_density).masked_fill(ignored, 0), idx, ignored
+
     @override
     def forward(
         self,
@@ -542,89 +562,27 @@ class FullSupportBarDistribution(BarDistribution):
         y: torch.Tensor,
         mean_prediction_logits: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        """Returns the negative log density (the _loss_).
-
-        y: T x B, logits: T x B x self.num_bars.
-
-        :param logits: Tensor of shape T x B x self.num_bars
-        :param y: Tensor of shape T x B
-        :param mean_prediction_logits:
-        :return:
-        """
-        assert self.num_bars > 1
-        y = y.clone().view(*logits.shape[:-1])  # no trailing one dimension
-        ignore_loss_mask = self.ignore_init(y)  # alters y
-        target_sample = self.map_to_bucket_idx(y)  # shape: T x B (same as y)
-        target_sample.clamp_(0, self.num_bars - 1)
-
-        assert (
-            logits.shape[-1] == self.num_bars
-        ), f"{logits.shape[-1]} vs {self.num_bars}"
-        assert (target_sample >= 0).all()
-        assert (
-            target_sample < self.num_bars
-        ).all(), f"y {y} not in support set for borders (min_y, max_y) {self.borders}"
-        last_dim = logits.shape[-1]
-        assert last_dim == self.num_bars, f"{last_dim} vs {self.num_bars}"
-        # ignore all position with nan values
-
-        scaled_bucket_log_probs = self.compute_scaled_log_probs(logits)
-
-        assert len(scaled_bucket_log_probs) == len(target_sample), (
-            len(scaled_bucket_log_probs),
-            len(target_sample),
-        )
-        log_probs = scaled_bucket_log_probs.gather(
-            -1,
-            target_sample.unsqueeze(-1),
-        ).squeeze(-1)
-
-        side_normals = (
-            self.halfnormal_with_p_weight_before(self.bucket_widths[0]),
-            self.halfnormal_with_p_weight_before(self.bucket_widths[-1]),
-        )
-
-        log_probs[target_sample == 0] += side_normals[0].log_prob(
-            (self.borders[1] - y[target_sample == 0]).clamp(min=0.00000001),
-        ) + torch.log(self.bucket_widths[0])
-        log_probs[target_sample == self.num_bars - 1] += side_normals[1].log_prob(
-            (y[target_sample == self.num_bars - 1] - self.borders[-2]).clamp(
-                min=0.00000001,
-            ),
-        ) + torch.log(self.bucket_widths[-1])
-
-        nll_loss = -log_probs
-
-        if mean_prediction_logits is not None:  # TO BE REMOVED AFTER BO PAPER IS DONE
-            assert (
-                not ignore_loss_mask.any()
-            ), "Ignoring examples is not implemented with mean pred."
-            if not torch.is_grad_enabled():
-                pass
-            nll_loss = torch.cat(
-                (nll_loss, self.mean_loss(logits, mean_prediction_logits)),
-                0,
-            )
-
-        if ignore_loss_mask.any():
-            nll_loss[ignore_loss_mask] = 0.0
-
-        # TODO: Check with samuel whether to keep
-        self.losses_per_bucket += (
-            torch.scatter(
-                self.losses_per_bucket,
-                0,
-                target_sample[~ignore_loss_mask].flatten(),
-                nll_loss[~ignore_loss_mask].flatten().detach(),
-            )
-            / target_sample[~ignore_loss_mask].numel()
-        )
-
-        return nll_loss
+        """Negative log density for each target, with optional mean prediction loss."""
+        loss, idx, ignored = self._negative_log_density(logits, y)
+        if self.training:
+            # Count repeated bins separately. Only the diagnostic buffer uses
+            # its own dtype, leaving the loss and its gradients in working precision.
+            valid = ~ignored
+            values = loss.detach()[valid]
+            if values.numel():
+                self.losses_per_bucket.scatter_add_(
+                    0, idx[valid].to(self.losses_per_bucket.device),
+                    (values / values.numel()).to(self.losses_per_bucket),
+                )
+        if mean_prediction_logits is not None:
+            assert not ignored.any(), "Ignoring examples is not implemented with mean pred."
+            loss = torch.cat((loss, self.mean_loss(logits, mean_prediction_logits)), 0)
+        return loss
 
     def pdf(self, logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
-        """Probability density function at y."""
-        return torch.exp(-self.forward(logits, y))
+        """Probability density at y without modifying training statistics."""
+        loss, _, _ = self._negative_log_density(logits, y)
+        return torch.exp(-loss)
 
     def sample(self, logits: torch.Tensor, t: float = 1.0) -> torch.Tensor:
         """Samples values from the distribution.
