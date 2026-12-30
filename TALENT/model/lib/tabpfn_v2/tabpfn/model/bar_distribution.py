@@ -638,15 +638,11 @@ class FullSupportBarDistribution(BarDistribution):
 
     @override
     def mean(self, logits: torch.Tensor) -> torch.Tensor:
-        bucket_means = self.borders[:-1] + self.bucket_widths / 2
-        p = torch.softmax(logits, -1)
-        side_normals = (
-            self.halfnormal_with_p_weight_before(self.bucket_widths[0]),
-            self.halfnormal_with_p_weight_before(self.bucket_widths[-1]),
-        )
-        bucket_means[0] = -side_normals[0].mean + self.borders[1]
-        bucket_means[-1] = side_normals[1].mean + self.borders[-2]
-        return p @ bucket_means.to(logits.device).type(logits.dtype)
+        p, borders, left, right = self._inputs(logits)
+        bucket_means = borders[:-1] + borders.diff() / 2
+        bucket_means[0] = borders[1] - left.mean
+        bucket_means[-1] = borders[-2] + right.mean
+        return p @ bucket_means
 
     @override
     def mean_of_square(self, logits: torch.Tensor) -> torch.Tensor:
@@ -655,26 +651,16 @@ class FullSupportBarDistribution(BarDistribution):
         Args:
             logits: Output of the model.
         """
-        left_borders = self.borders[:-1]
-        right_borders = self.borders[1:]
+        p, borders, left, right = self._inputs(logits)
+        left_borders = borders[:-1]
+        right_borders = borders[1:]
         bucket_mean_of_square = (
             left_borders.square()
             + right_borders.square()
             + left_borders * right_borders
         ) / 3.0
-        side_normals = (
-            self.halfnormal_with_p_weight_before(self.bucket_widths[0]),
-            self.halfnormal_with_p_weight_before(self.bucket_widths[-1]),
-        )
-        bucket_mean_of_square[0] = (
-            side_normals[0].variance
-            + (-side_normals[0].mean + self.borders[1]).square()
-        )
-        bucket_mean_of_square[-1] = (
-            side_normals[1].variance
-            + (side_normals[1].mean + self.borders[-2]).square()
-        )
-        p = torch.softmax(logits, -1)
+        bucket_mean_of_square[0] = left.variance + (borders[1] - left.mean).square()
+        bucket_mean_of_square[-1] = right.variance + (borders[-2] + right.mean).square()
         return p @ bucket_mean_of_square
 
     @override

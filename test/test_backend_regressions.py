@@ -46,6 +46,16 @@ class BackendTests(unittest.TestCase):
         torch.testing.assert_close(law.icdf(masked, 1.), torch.tensor([0., 2., torch.inf]))
         torch.testing.assert_close(law.icdf(masked, .5), torch.tensor([-2., 1., 4.]))
 
+    def test_tabpfn_moments_with_mixed_precision(self):
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model.bar_distribution import FullSupportBarDistribution
+
+        law = FullSupportBarDistribution(torch.tensor([-2., 0., 2., 4.]))
+        for dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64):
+            logits = torch.tensor([[-1., 0., 2.], [0., 1., 0.]], dtype=dtype)
+            for fn in (law.mean, law.mean_of_square, law.variance):
+                with self.subTest(dtype=dtype, fn=fn.__name__):
+                    torch.testing.assert_close(fn(logits).double(), fn(logits.double()), atol=1e-5, rtol=1e-5)
+
     def test_tabpfn_zero_features_and_nondefault_device(self):
         from TALENT.model.lib.tabpfn_v2.tabpfn.model.encoders import VariableNumFeaturesEncoderStep
         from TALENT.model.lib.tabpfn_v2.tabpfn.model.memory import MemoryUsageEstimator
