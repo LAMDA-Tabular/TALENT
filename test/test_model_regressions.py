@@ -32,6 +32,31 @@ class DistributionTests(unittest.TestCase):
                 self.assertEqual(out.shape, x.shape)
                 self.assertTrue(np.isfinite(out).all())
 
+    def test_tabpfn_regression_fits_target_transforms_per_subsample(self):
+        from sklearn.preprocessing import StandardScaler
+        from TALENT.model.lib.tabpfn_v2.tabpfn.preprocessing import (
+            EnsembleConfig, PreprocessorConfig, fit_preprocessing,
+        )
+
+        rng = np.random.default_rng(42)
+        x, y = rng.normal(size=(128, 4)), rng.lognormal(size=128)
+        prototype = StandardScaler()
+        configs = EnsembleConfig.generate_for_regression(
+            n=4, subsample_size=64, max_index=len(y), add_fingerprint_feature=False,
+            polynomial_features="no", feature_shift_decoder="shuffle",
+            preprocessor_configs=[PreprocessorConfig("none")],
+            target_transforms=[prototype], random_state=123,
+        )
+        # Check inverse transforms only after all members have been fitted.
+        fitted = list(fit_preprocessing(
+            configs, x, y, random_state=123, cat_ix=[], n_workers=1, parallel_mode="block",
+        ))
+        self.assertEqual(len(fitted), 4)
+        for cfg, _, _, transformed, _ in fitted:
+            restored = cfg.target_transform.inverse_transform(transformed[:, None]).ravel()
+            np.testing.assert_allclose(restored, y[cfg.subsample_ix])
+        self.assertFalse(hasattr(prototype, "mean_"))
+
     def test_tabptm_excludes_only_the_sampled_training_row(self):
         from TALENT.model.lib.tabptm.utils_tabptm import prepare_meta_feature_regression, TabPTMData
         from TALENT.model.methods.tabptm import TabPTMMethod

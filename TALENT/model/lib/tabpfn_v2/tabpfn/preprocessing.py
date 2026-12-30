@@ -7,6 +7,7 @@ different members.
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
 from itertools import chain, product, repeat
@@ -405,7 +406,8 @@ class EnsembleConfig:
                 polynomial_features=polynomial_features,
                 feature_shift_decoder=feature_shift_decoder,
                 subsample_ix=subsample_ix,
-                target_transform=target_transform,
+                # Each member fits its own subsample and later inverts its own borders.
+                target_transform=deepcopy(target_transform),
             )
             for featshift, subsample_ix, (preprocess_config, target_transform) in zip(
                 featshifts,
