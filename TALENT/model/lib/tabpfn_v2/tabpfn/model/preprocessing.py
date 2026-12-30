@@ -146,15 +146,27 @@ class SafePowerTransformer(PowerTransformer):
     def _find_features_to_revert_because_of_failure(
         self,
         transformed_X: np.ndarray,
+        original_X: np.ndarray,
     ) -> None:
         failed = ~np.isfinite(self.lambdas_)
+        # A Box-Cox exponent of one still subtracts one. Keep degenerate
+        # columns unchanged in both directions, including on unseen rows.
+        failed |= ~(np.fmin.reduce(original_X) < np.fmax.reduce(original_X))
         failed |= (np.abs(transformed_X) > self.large_value_threshold).any(axis=0)
         # Some pipelines apply a separate StandardScaler after this step.
         if self.standardize:
             failed |= np.abs(np.nanvar(transformed_X, axis=0) - 1) > self.variance_threshold
         self.revert_indices_ = np.flatnonzero(failed)
 
+    def _box_cox_optimize(self, x: np.ndarray) -> float:
+        # Fitting requires at least two distinct observed values.
+        if not np.fmin.reduce(x) < np.fmax.reduce(x):
+            return 1.0
+        return super()._box_cox_optimize(x)
+
     def _yeo_johnson_optimize(self, x: np.ndarray) -> float:
+        if not np.fmin.reduce(x) < np.fmax.reduce(x):
+            return 1.0
         try:
             with warnings.catch_warnings():
                 warnings.filterwarnings(
@@ -191,7 +203,7 @@ class SafePowerTransformer(PowerTransformer):
         # PowerTransformer.fit_transform bypasses fit, including in sklearn pipelines.
         original = np.asarray(X) if self.copy else np.array(X, copy=True)
         transformed = super().fit_transform(X, y)
-        self._find_features_to_revert_because_of_failure(transformed)
+        self._find_features_to_revert_because_of_failure(transformed, original)
         return self._revert_failed_features(transformed, original)
 
     def transform(self, X: np.ndarray) -> np.ndarray:

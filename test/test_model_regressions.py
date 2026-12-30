@@ -1,6 +1,7 @@
 """Small CPU regressions for the packaged estimators. No checkpoints required."""
 
 import importlib
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -10,6 +11,66 @@ import torch
 
 
 class DistributionTests(unittest.TestCase):
+    def test_safe_power_preserves_degenerate_columns_and_fits_the_rest(self):
+        from sklearn.base import clone
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model.preprocessing import SafePowerTransformer
+        from TALENT.model.lib.tabpfn_v2.tabpfn.preprocessing import EnsembleConfig, PreprocessorConfig
+
+        x = np.column_stack(([2., np.nan, 2., 2., 2.], [np.nan] * 5, [1., 3., 7., 9., 30.]))
+        for name, method in (("safepower_box", "box-cox"), ("safepower", "yeo-johnson")):
+            with self.subTest(method=method):
+                tr = SafePowerTransformer(method=method, standardize=False, copy=False)
+                z = tr.fit_transform(x.copy())
+                np.testing.assert_array_equal(tr.revert_indices_, [0, 1])
+                np.testing.assert_allclose(z[:, :2], x[:, :2])
+                ref = clone(tr).fit_transform(x[:, 2:].copy())
+                np.testing.assert_allclose(z[:, 2:], ref)
+                new = np.array([[10., 20., 7.]])
+                np.testing.assert_allclose(tr.inverse_transform(tr.transform(new.copy())), new)
+                pipe = EnsembleConfig(PreprocessorConfig(name), False, "no", 0, None, None)
+                out = pipe.to_pipeline(random_state=0).fit_transform(x.copy(), []).X
+                self.assertEqual(out.shape, x.shape)
+                self.assertTrue(np.isfinite(out).all())
+
+    def test_tabptm_excludes_only_the_sampled_training_row(self):
+        from TALENT.model.lib.tabptm.utils_tabptm import prepare_meta_feature_regression, TabPTMData
+        from TALENT.model.methods.tabptm import TabPTMMethod
+
+        x = torch.ones(8, 1, dtype=torch.double)
+        y = torch.arange(8, dtype=torch.double)
+        args = SimpleNamespace(centers_num=4, seed=8)
+        centers, ids = prepare_meta_feature_regression(
+            {"train": x.numpy()}, {"train": y.numpy()}, args, return_indices=True
+        )
+        method = object.__new__(TabPTMMethod)
+        method.distance, method.numK = "maneucbra", 6
+        method.mi, method.centers = x[0], torch.from_numpy(centers)
+        method.center_indices = torch.from_numpy(ids)
+        data = TabPTMData(SimpleNamespace(is_regression=True), {"train": x}, {"train": y},
+                          {}, "train", return_index=True)
+        loader = torch.utils.data.DataLoader(data, batch_size=3, sampler=list(reversed(range(8))))
+        for rows, labels, indices in loader:
+            features = method.get_meta_feature_regression(rows, is_training=True, row_indices=indices)
+            self.assertTrue(features.isfinite().all())
+            for label, row in zip(labels, features[:, 0, :, method.numK:]):
+                for neighbours in row:
+                    self.assertEqual(set(neighbours.tolist()), set(ids) - {label.item()})
+        # Query rows at prediction time are allowed to match training features.
+        self.assertEqual(set(method.get_meta_feature_regression(x)[0, 0, 0, 6:].tolist()), set(ids))
+
+    def test_tabptm_bray_curtis_handles_zero_and_opposite_rows(self):
+        from TALENT.model.methods.tabptm import TabPTMMethod
+
+        method = object.__new__(TabPTMMethod)
+        x = torch.tensor([[0.], [1.]])
+        centers = torch.tensor([[0.], [2.], [-.5], [-1.]])
+        for weights in (None, torch.ones(1)):
+            d = method.bray_curtis_dist(x, centers, weights)
+            self.assertTrue(d.isfinite().all())
+            torch.testing.assert_close(d[0], torch.tensor([0., 1., 1., 1.]))
+            torch.testing.assert_close(d[1, :3], torch.tensor([1., 1/3, 3.]))
+            self.assertGreater(d[1, 3], d[1, 2])
+
     def test_tabpfn_descending_tails_and_ties(self):
         from TALENT.model.lib.tabpfn_v2.tabpfn.utils import (
             _transform_borders_one, translate_probs_across_borders,
@@ -154,6 +215,25 @@ class DistributionTests(unittest.TestCase):
 
 
 class ModelTests(unittest.TestCase):
+    def test_excelformer_float_regression_feature_mix(self):
+        import TALENT
+        from TALENT.model.methods.excelformer import ExcelFormerMethod
+
+        rng = np.random.default_rng(0)
+        x = {k: rng.normal(size=(n, 3)) for k, n in (("train", 32), ("val", 10))}
+        y = {k: a[:, 0] + a[:, 1] for k, a in x.items()}
+        info = dict(task_type="regression", n_num_features=3, n_cat_features=0)
+        with tempfile.TemporaryDirectory() as path:
+            args = TALENT.build_args("excelformer", device="cpu", seed=0, max_epoch=1,
+                                     batch_size=16, save_path=path, tune=False)
+            args.use_float = True
+            args.config["training"]["mix_type"] = "feat_mix"
+            args.config["model"].update(n_layers=1, n_heads=2, d_token=8)
+            method = ExcelFormerMethod(args, True)
+            method.fit((x, None, y), info)
+            self.assertEqual(method.mi_scores.dtype, torch.float32)
+            self.assertTrue(np.isfinite(method.trlog["train_loss"][-1]))
+
     def test_grande_roundtrip_restores_estimator_features(self):
         from TALENT.model.models.grande import GRANDE
 

@@ -59,7 +59,7 @@ class ExcelFormerMethod(Method):
         self.data_format(is_train = True)
         mi_scores = mi_func(self.N['train'].cpu().numpy(), self.y['train'].cpu().numpy())
         # Feature masks follow the input columns, not decreasing MI order.
-        self.mi_scores = torch.from_numpy(mi_scores).to(device=self.args.device, dtype=torch.float64)
+        self.mi_scores = torch.from_numpy(mi_scores).to(self.N['train'])
         total = self.mi_scores.sum()
         if total > 0:
             self.mi_scores /= total
@@ -131,4 +131,4 @@ class ExcelFormerMethod(Method):
                     epoch, i, len(self.train_loader), loss.item(), self.optimizer.param_groups[0]['lr']))
             del loss
         tl = tl.item()
-        self.trlog['train_loss'].append(tl)  
+        self.trlog['train_loss'].append(tl)

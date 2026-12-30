@@ -10,6 +10,19 @@ import pandas as pd
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_brier_checks_indices_and_probabilities_before_scoring(self):
+        from TALENT.model.lib.calibration import brier_score
+
+        for label in (-1, 0.9, 3, np.nan, np.inf, 1j):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                brier_score([label], [[0., 0., 1.]])
+        for bad in ([], [[np.nan, np.nan]], [[0., 0.]], [[-1., 2.]], [.2, .3]):
+            with self.subTest(probabilities=bad), self.assertRaises(ValueError):
+                brier_score([0], bad)
+        for labels in ([0, 1], [False, True], [[0.], [1.]]):
+            self.assertAlmostEqual(brier_score(labels, [.2, .8]), .04)
+        self.assertAlmostEqual(brier_score([2.], [[.1, .2, .7]]), .14)
+
     def test_ece_checks_class_indices_before_casting(self):
         from TALENT.model.lib.calibration import expected_calibration_error as ece
 
