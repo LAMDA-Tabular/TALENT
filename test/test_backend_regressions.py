@@ -9,6 +9,13 @@ import torch
 
 
 class BackendTests(unittest.TestCase):
+    def test_tabpfn_layer_import_and_forward(self):
+        from TALENT.model.lib.tabpfn.layer import TransformerEncoderLayer
+
+        layer = TransformerEncoderLayer(d_model=8, nhead=2).eval()
+        x = torch.randn(5, 2, 8)
+        self.assertEqual(layer(x).shape, x.shape)
+
     def test_tabpfn_pdf_and_second_moment(self):
         from TALENT.model.lib.tabpfn_v2.tabpfn.model.bar_distribution import FullSupportBarDistribution
 

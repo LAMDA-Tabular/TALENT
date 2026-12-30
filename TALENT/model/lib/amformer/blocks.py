@@ -183,7 +183,10 @@ class MemoryBlock(nn.Module):
         # =================== output ===================
         
         if self.sum_or_prod == 'prod':
-            x = (x - x.min()) / (x.max() - x.min()).clamp_min(torch.finfo(x.dtype).tiny)
+            # A row's product features must be independent of the other rows.
+            lo = x.amin(dim=(1, 2, 3), keepdim=True)
+            span = x.amax(dim=(1, 2, 3), keepdim=True) - lo
+            x = (x - lo) / span.masked_fill(span == 0, 1)
             x = torch.exp(x)
         out = rearrange(x, 'b h n d -> b n (h d)', h = h)
         out = self.out(out)

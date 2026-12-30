@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -6,6 +8,19 @@ import category_encoders as ce
 import sklearn
 
 class GRANDE(nn.Module):
+    _version = 2
+
+    def _load_from_state_dict(self, state_dict, prefix, local_metadata, *args):
+        key = prefix + "features_by_estimator"
+        if key not in state_dict and local_metadata.get("version", 1) < 2:
+            warnings.warn(
+                "Legacy GRANDE checkpoint has no feature indices. Reusing the current "
+                "mapping requires the original initialization to reproduce predictions.",
+                UserWarning, stacklevel=2,
+            )
+            state_dict[key] = self.features_by_estimator
+        super()._load_from_state_dict(state_dict, prefix, local_metadata, *args)
+
     def __init__(self, *, batch_size, task_type, **args):
         super(GRANDE, self).__init__()
         self.set_params(**args)
@@ -119,10 +134,12 @@ class GRANDE(nn.Module):
                 indices = [np.random.choice(self.batch_size, size=self.subset_size, replace=False) for _ in range(self.n_estimators)]
                 self.data_select = torch.tensor(indices)
 
-        self.features_by_estimator = torch.as_tensor(np.stack([
+        # Feature choices are part of the learned splits at inference time.
+        features = np.stack([
             np.random.choice(self.number_of_variables, size=self.selected_variables, replace=False)
             for _ in range(self.n_estimators)
-        ]), dtype=torch.long)
+        ])
+        self.register_buffer("features_by_estimator", torch.as_tensor(features, dtype=torch.long))
 
         self.path_identifier_list = []
         self.internal_node_index_list = []

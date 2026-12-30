@@ -274,9 +274,11 @@ class TabPTMMethod(Method):
         distance_list = [self.distance[i:i+3] for i in range(0, len(self.distance), 3)]
         numK = self.numK
         distance_pos_list = []
+        valid_pos_list = []
 
         for distance_type in distance_list:
             distance_pos_c_list = []
+            valid_pos_c_list = []
             for c_index, centers_c in enumerate(self.centers):
                 if distance_type == 'euc':
                     distance_pos_c = torch.cdist(X * torch.sqrt(self.mi), centers_c * torch.sqrt(self.mi), p=2.0)
@@ -305,28 +307,33 @@ class TabPTMMethod(Method):
                 topk_pos_c = nearest.gather(1, positions.clamp_max(count - 1))
 
                 distance_pos_c_list.append(topk_pos_c)
+                valid_pos_c_list.append(positions < count)
 
             distance_pos_list.append(torch.stack(distance_pos_c_list))
+            valid_pos_list.append(torch.stack(valid_pos_c_list))
 
         X_meta = torch.stack(distance_pos_list).permute([2, 1, 0, 3]).contiguous()  # num_inst x num_class x len(distance_list) x numK       
 
         batch_size, num_class, num_dist, numK = X_meta.size()
+        valid = torch.stack(valid_pos_list).permute(2, 1, 0, 3)
+        quota = torch.arange(numK, device=X.device) < numK // num_class
         X_meta_dist_list = []
         label_dist_list = []
         for i in range(num_dist):
             X_meta_dist = X_meta[:,:,i,:]
 
-            per_class, remainder = divmod(numK, num_class)
-            # Distances are sorted within each class. Fill extra slots with
-            # the closest unused neighbours of this query, including zeros.
-            X_meta_new = X_meta_dist[:, :, :per_class].reshape(batch_size, -1)
-            classes = torch.arange(num_class, device=X_meta.device)
-            label_dist = classes.repeat_interleave(per_class).expand(batch_size, -1)
-            if remainder:
-                unused = X_meta_dist[:, :, per_class:]
-                values, indices = unused.flatten(1).topk(remainder, largest=False)
-                X_meta_new = torch.cat((X_meta_new, values), dim=1)
-                label_dist = torch.cat((label_dist, indices // unused.shape[-1]), dim=1)
+            # Reserve each class's available quota. Redistribute any shortfall
+            # and the remainder to the nearest unused centres across classes.
+            available = valid[:, :, i, :]
+            priority = X_meta_dist.masked_fill(quota, -torch.inf)
+            priority.masked_fill_(~available, torch.inf)
+            indices = priority.flatten(1).topk(numK, largest=False).indices
+            # Only when fewer than K real centres exist, repeat the last one.
+            last = available.sum((1, 2)) - 1
+            slots = torch.minimum(torch.arange(numK, device=X.device), last[:, None])
+            indices = indices.gather(1, slots)
+            X_meta_new = X_meta_dist.flatten(1).gather(1, indices)
+            label_dist = indices // numK
 
             X_meta_new, sorted_indices = X_meta_new.sort(dim=1)
             label_dist = label_dist.gather(1, sorted_indices)

@@ -80,12 +80,18 @@ def expected_calibration_error(
         Number of equal-width bins.
     """
     y_proba = _ensure_proba_array(y_proba)
-    y_true = np.asarray(y_true).astype(int).ravel()
+    y_true = np.asarray(y_true)
+    if y_true.ndim == 2 and y_true.shape[1] == 1:
+        y_true = y_true[:, 0]
 
     if isinstance(n_bins, (bool, np.bool_)) or not isinstance(n_bins, (int, np.integer)) or n_bins < 1:
         raise ValueError("n_bins must be a positive integer")
-    if y_proba.ndim != 2 or not y_true.size or len(y_proba) != len(y_true):
+    if y_proba.ndim != 2 or y_true.ndim != 1 or not y_true.size or len(y_proba) != len(y_true):
         raise ValueError("Expected one probability vector per label and at least one label")
+    if (y_true.dtype.kind not in "biuf" or not np.isfinite(y_true).all()
+            or (y_true < 0).any() or (y_true >= y_proba.shape[1]).any()
+            or (y_true.dtype.kind == "f" and (y_true != np.floor(y_true)).any())):
+        raise ValueError("Class labels must be finite integer indices in [0, n_classes)")
     if (not np.isfinite(y_proba).all() or (y_proba < 0).any() or (y_proba > 1).any()
             or not np.allclose(y_proba.sum(axis=1), 1.0, atol=1e-6)):
         raise ValueError("Class probabilities must be finite, lie in [0, 1] and sum to one")

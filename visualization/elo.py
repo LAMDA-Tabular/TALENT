@@ -184,37 +184,27 @@ def plot_elo_scores(elo_scores, path='pics/elo_scores.pdf'):
     plt.savefig(path)
 
 
+def load_elo_scores(path, *, lower_is_better):
+    """Read a dataset-indexed sheet and orient every score so higher wins."""
+    scores = pd.read_excel(path, index_col=0).rename(columns=names_dict)
+    return -scores if lower_is_better else scores
+
+
+def plot_benchmark_ratings():
+    # The merged workbook contains losses, as in average_rank.py.
+    for source, path, lower_is_better in (
+        ('acc_bin.xlsx', 'elo_bin.pdf', False),
+        ('acc_multi.xlsx', 'elo_multi.pdf', False),
+        ('rmse.xlsx', 'elo_reg.pdf', True),
+        ('merged_result.xlsx', 'elo_all.pdf', True),
+    ):
+        scores = load_elo_scores(source, lower_is_better=lower_is_better)
+        elo_scores = calculate_average_elo_scores(scores)
+        print("Final ELO Scores:", elo_scores)
+        plot_elo_scores(elo_scores, path=path)
+
+
 if __name__ == "__main__":
     random.seed(42)
     np.random.seed(42)
-    df_bin = pd.read_excel('acc_bin.xlsx')
-    df_bin = df_bin.rename(columns=names_dict)
-    df_bin = df_bin[df_bin.columns[1:]]
-    df_multi = pd.read_excel('acc_multi.xlsx')
-    df_multi = df_multi.rename(columns=names_dict)
-    df_multi = df_multi[df_multi.columns[1:]]
-    df_reg = pd.read_excel('rmse.xlsx')
-    df_reg = df_reg.rename(columns=names_dict)
-    df_reg = df_reg[df_reg.columns[1:]]
-    df_reg = -df_reg
-
-    df_all = pd.read_excel('merged_result.xlsx')
-    df_all = df_all.rename(columns=names_dict)
-    df_all = df_all[df_all.columns[1:]]
-
-    # Calculate ELO scores
-    elo_scores = calculate_average_elo_scores(df_bin)
-    print("Final ELO Scores:", elo_scores)
-    plot_elo_scores(elo_scores, path='elo_bin.pdf')
-
-    elo_scores = calculate_average_elo_scores(df_multi)
-    print("Final ELO Scores:", elo_scores)
-    plot_elo_scores(elo_scores, path='elo_multi.pdf')
-
-    elo_scores = calculate_average_elo_scores(df_reg)
-    print("Final ELO Scores:", elo_scores)
-    plot_elo_scores(elo_scores, path='elo_reg.pdf')
-
-    elo_scores = calculate_average_elo_scores(df_all)
-    print("Final ELO Scores:", elo_scores)
-    plot_elo_scores(elo_scores, path='elo_all.pdf')
+    plot_benchmark_ratings()

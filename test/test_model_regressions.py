@@ -10,6 +10,65 @@ import torch
 
 
 class DistributionTests(unittest.TestCase):
+    def test_tabpfn_descending_tails_and_ties(self):
+        from TALENT.model.lib.tabpfn_v2.tabpfn.utils import (
+            _transform_borders_one, translate_probs_across_borders,
+        )
+
+        for raw, expected in [
+            ([np.nan, 3., 2., 1.], [0., 0.6, 0.4, 0.]),
+            ([4., 3., 2., np.nan], [0., 0., 2/3, 1/3]),
+            ([4., 3., 3., 1.], [0., 0.25, 0.25, 0.5]),
+        ]:
+            with self.subTest(raw=raw):
+                transform = SimpleNamespace(inverse_transform=lambda x: np.array(raw))
+                mask, descending, edges = _transform_borders_one(
+                    np.arange(4.), transform, repair_nan_borders_after_transform=True
+                )
+                self.assertTrue(descending)
+                self.assertTrue(np.all(np.diff(edges) >= 0))
+                logits = torch.tensor([[1., 2., 3.]], dtype=torch.double).log().flip(-1)
+                if mask is not None:
+                    logits[..., mask] = -torch.inf
+                mass = translate_probs_across_borders(
+                    logits, frm=torch.as_tensor(edges), to=torch.arange(5, dtype=torch.double)
+                )
+                torch.testing.assert_close(mass, torch.tensor([expected], dtype=torch.double))
+
+    def test_tabpfn_rejects_unusable_borders(self):
+        from TALENT.model.lib.tabpfn_v2.tabpfn.utils import _transform_borders_one
+
+        for raw in ([np.nan, np.nan, 0.], [1., 3., 2.]):
+            transform = SimpleNamespace(inverse_transform=lambda x: np.array(raw))
+            with self.assertRaises(ValueError):
+                _transform_borders_one(np.arange(3.), transform, repair_nan_borders_after_transform=True)
+
+    def test_safe_power_pipeline_and_inverse(self):
+        from sklearn.base import clone
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model.preprocessing import (
+            ReshapeFeatureDistributionsStep, SafePowerTransformer,
+        )
+
+        x = np.array([[1., 1.], [2., 3.], [3., 7.], [4., 50.], [5., 1000.]])
+        pipe = clone(ReshapeFeatureDistributionsStep.get_all_preprocessors(5)['safepower'])
+        z = pipe.fit_transform(x)
+        self.assertFalse(pipe[0].standardize)
+        np.testing.assert_array_equal(pipe[0].revert_indices_, [])
+        np.testing.assert_allclose(pipe.transform(x), z)
+        np.testing.assert_allclose(pipe.inverse_transform(z), x)
+
+        # Only the first column crosses the threshold. Fallback must be the
+        # identity on future data too, including values outside inverse support.
+        train = np.column_stack((x[:, 0], x[:, 0] / 10))
+        for copy in (True, False):
+            tr = SafePowerTransformer(standardize=False, large_value_threshold=1., copy=copy)
+            z = tr.fit_transform(train.copy())
+            np.testing.assert_array_equal(tr.revert_indices_, [0])
+            np.testing.assert_array_equal(z[:, 0], train[:, 0])
+            np.testing.assert_allclose(clone(tr).fit(train.copy()).transform(train.copy()), z)
+            test = np.array([[1000., 0.2], [-1000., 0.4]])
+            np.testing.assert_allclose(tr.inverse_transform(tr.transform(test.copy())), test)
+
     def test_tabpfn_cdf_and_mass_on_shifted_unequal_intervals(self):
         from TALENT.model.lib.tabpfn_v2.tabpfn.utils import _cdf, translate_probs_across_borders
 
@@ -80,8 +139,58 @@ class DistributionTests(unittest.TestCase):
         features = TabPTMMethod.get_meta_feature_allclass(method, rows, torch.tensor([0, 0]), True)
         torch.testing.assert_close(features[:, 0, 0, 0], torch.tensor([1., 0.], dtype=torch.double))
 
+    def test_tabptm_redistributes_missing_and_remainder_slots(self):
+        from TALENT.model.methods.tabptm import TabPTMMethod
+
+        method = SimpleNamespace(
+            distance="man", numK=32, mi=torch.ones(1),
+            centers=[torch.arange(a, b).float()[:, None] for a, b in [(1, 11), (11, 26), (31, 46)]],
+        )
+        rows = torch.tensor([[0.], [1.]])
+        features = TabPTMMethod.get_meta_feature_allclass(method, rows, torch.tensor([0, 0]), True)
+        self.assertEqual((features[:, :, 0, 32:] == 1).sum(-1).tolist(), [[10, 12, 10], [9, 13, 10]])
+        self.assertEqual(features[0, 0, 0, :32].tolist(), list(range(1, 23)) + list(range(31, 41)))
+        self.assertEqual(features[1, 0, 0, :32].tolist(), list(range(1, 23)) + list(range(30, 40)))
+
 
 class ModelTests(unittest.TestCase):
+    def test_grande_roundtrip_restores_estimator_features(self):
+        from TALENT.model.models.grande import GRANDE
+
+        def build():
+            model = GRANDE(batch_size=2, task_type="regression", n_estimators=1,
+                           depth=2, number_of_variables=4)
+            model.build_model()
+            return model.eval()
+
+        model, restored = build(), build()
+        restored.features_by_estimator.copy_(model.features_by_estimator.flip(1))
+        state = model.state_dict()
+        restored.load_state_dict(state, strict=True)
+        x = torch.randn(8, 4)
+        torch.testing.assert_close(restored.features_by_estimator, model.features_by_estimator)
+        torch.testing.assert_close(restored(x), model(x))
+        del state["features_by_estimator"]
+        with self.assertRaises(RuntimeError):
+            restored.load_state_dict(state, strict=True)
+        state._metadata[""]["version"] = 1
+        with self.assertWarnsRegex(UserWarning, "Legacy GRANDE"):
+            restored.load_state_dict(state, strict=True)
+
+    def test_amformer_predictions_are_independent_of_other_rows(self):
+        from TALENT.model.models.amformer import AMFormer
+
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(8)
+            model = AMFormer(4, 0, None, 2, 8, 1, 0., 0., [4], [2], [2],
+                             True, "mix", False, heads=2).eval()
+            x = torch.randn(3, 4)
+            x[-1] *= 100
+            alone = model(x[:1], None)
+            torch.testing.assert_close(alone, model(x, None)[:1], rtol=1e-5, atol=1e-6)
+            model.train()
+            model(x, None).sum().backward()
+            self.assertTrue(all(torch.isfinite(p.grad).all() for p in model.parameters() if p.grad is not None))
     def test_grande_split_gradients_in_both_precisions(self):
         from TALENT.model.models.grande import GRANDE
 

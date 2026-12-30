@@ -126,18 +126,18 @@ def get_all_kdi_transformers() -> dict[str, KDITransformerWithNaN]:
 
 
 class SafePowerTransformer(PowerTransformer):
-    """Power Transformer which reverts features back to their original values if they
-    are transformed to large values or the output column does not have unit variance.
-    This happens e.g. when the input data has a large number of outliers.
-    """
+    """Keep failed columns unchanged in both directions, using training data only."""
 
     def __init__(
         self,
         variance_threshold: float = 1e-3,
         large_value_threshold: float = 100,
-        **kwargs: Any,
+        *,
+        method: str = "yeo-johnson",
+        standardize: bool = True,
+        copy: bool = True,
     ):
-        super().__init__(**kwargs)
+        super().__init__(method=method, standardize=standardize, copy=copy)
         self.variance_threshold = variance_threshold
         self.large_value_threshold = large_value_threshold
 
@@ -147,21 +147,12 @@ class SafePowerTransformer(PowerTransformer):
         self,
         transformed_X: np.ndarray,
     ) -> None:
-        # Calculate the variance for each feature in the transformed data
-        variances = np.nanvar(transformed_X, axis=0)
-
-        # Identify features where the variance is not close to 1
-        mask = np.abs(variances - 1) > self.variance_threshold
-        non_unit_variance_indices = np.where(mask)[0]
-
-        # Identify features with values greater than the large_value_threshold
-        large_value_indices = np.any(transformed_X > self.large_value_threshold, axis=0)
-        large_value_indices = np.nonzero(large_value_indices)[0]
-
-        # Identify features to revert based on either condition
-        self.revert_indices_ = np.unique(
-            np.concatenate([non_unit_variance_indices, large_value_indices]),
-        )
+        failed = ~np.isfinite(self.lambdas_)
+        failed |= (np.abs(transformed_X) > self.large_value_threshold).any(axis=0)
+        # Some pipelines apply a separate StandardScaler after this step.
+        if self.standardize:
+            failed |= np.abs(np.nanvar(transformed_X, axis=0) - 1) > self.variance_threshold
+        self.revert_indices_ = np.flatnonzero(failed)
 
     def _yeo_johnson_optimize(self, x: np.ndarray) -> float:
         try:
@@ -193,15 +184,30 @@ class SafePowerTransformer(PowerTransformer):
         return transformed_X
 
     def fit(self, X: np.ndarray, y: Any | None = None) -> Self:
-        super().fit(X, y)
-
-        # Check and revert features as necessary
-        self._find_features_to_revert_because_of_failure(super().transform(X))  # type: ignore
+        self.fit_transform(X if self.copy else X.copy(), y)
         return self
 
+    def fit_transform(self, X: np.ndarray, y: Any | None = None) -> np.ndarray:
+        # PowerTransformer.fit_transform bypasses fit, including in sklearn pipelines.
+        original = np.asarray(X) if self.copy else np.array(X, copy=True)
+        transformed = super().fit_transform(X, y)
+        self._find_features_to_revert_because_of_failure(transformed)
+        return self._revert_failed_features(transformed, original)
+
     def transform(self, X: np.ndarray) -> np.ndarray:
-        transformed_X = super().transform(X)
-        return self._revert_failed_features(transformed_X, X)  # type: ignore
+        if self.revert_indices_ is None or not len(self.revert_indices_):
+            return super().transform(X)
+        safe = np.array(X, copy=True)
+        safe[:, self.revert_indices_] = 1
+        return self._revert_failed_features(super().transform(safe), np.asarray(X))
+
+    def inverse_transform(self, X: np.ndarray) -> np.ndarray:
+        if self.revert_indices_ is None or not len(self.revert_indices_):
+            return super().inverse_transform(X)
+        # Raw values in reverted columns can lie outside the inverse's domain.
+        safe = np.array(X, copy=True)
+        safe[:, self.revert_indices_] = 0
+        return self._revert_failed_features(super().inverse_transform(safe), np.asarray(X))
 
 
 def skew(x: np.ndarray) -> float:
@@ -224,19 +230,23 @@ def _identity(x: T) -> T:
     return x
 
 
+class _FiniteImputer(SimpleImputer):
+    # Imputation is intentionally one-way. A method on the class survives
+    # sklearn.clone, unlike assigning inverse_transform on the instance.
+    def inverse_transform(self, X: np.ndarray) -> np.ndarray:
+        return X
+
+
 inf_to_nan_transformer = FunctionTransformer(
     func=_inf_to_nan_func,
     inverse_func=_identity,
     check_inverse=False,
 )
-nan_impute_transformer = SimpleImputer(
+nan_impute_transformer = _FiniteImputer(
     missing_values=np.nan,
     strategy="mean",
     # keep empty features for inverse to function
     keep_empty_features=True,
-)
-nan_impute_transformer.inverse_transform = (
-    _identity  # do not inverse np.nan values.  # type: ignore
 )
 
 _make_finite_transformer = [
