@@ -1,0 +1,22 @@
+{
+    "figs": {
+        "model": {
+            "max_rules": [
+                "int",
+                4,
+                50
+            ],
+            "max_trees": [
+                "int",
+                1,
+                15
+            ],
+            "max_depth": [
+                "int",
+                1,
+                6
+            ]
+        },
+        "fit": {}
+    }
+}

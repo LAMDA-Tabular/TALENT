@@ -22,6 +22,7 @@ class TabPFNv3Method(SklearnFoundationMethod):
     # be pinned (older 8.x without ``create_default_for_version``) the default
     # constructor still loads the right model.
     ALLOW_UNPINNED_FALLBACK = True
+    DEFAULT_CLASSIFICATION_ESTIMATORS = 4
 
     def _predict_raw(self, X):
         size = query_batch_size(self.args.config.get("general") or {})
@@ -56,7 +57,7 @@ class TabPFNv3Method(SklearnFoundationMethod):
 
         # Default ensemble sizes mirror upstream defaults; users can override via config['general'].
         general = self.args.config.get('general', {}) or {}
-        n_est_default = 8 if self.is_regression else 4
+        n_est_default = 8 if self.is_regression else self.DEFAULT_CLASSIFICATION_ESTIMATORS
         kwargs = self._build_kwargs(cat_indices)
         # A local checkpoint override can select different weights from the release default.
         self.resolved_checkpoint = kwargs.get('model_path') if isinstance(kwargs.get('model_path'), str) else None

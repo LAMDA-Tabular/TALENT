@@ -152,14 +152,15 @@ def data_nan_process(N_data, C_data, num_nan_policy, cat_nan_policy, num_new_val
     if C_data is None:
         C = None
     else:
-        C = {
-            k: (v.reshape(-1, 1) if v.ndim == 1 else v).astype(str)
-            for k, v in C_data.items()
-        }
-        
-        cat_nan_masks = {
-            k: np.isin(v, ['nan', 'NaN', '', 'None']) for k, v in C.items()
-        }
+        import pandas as pd
+
+        C, cat_nan_masks = {}, {}
+        for k, values in C_data.items():
+            values = values.reshape(-1, 1) if values.ndim == 1 else values
+            # Detect nullable values before casting so a literal "<NA>" stays a category.
+            missing = pd.isna(values)
+            C[k] = values.astype(str)
+            cat_nan_masks[k] = missing | np.isin(C[k], ['nan', 'NaN', '', 'None'])
         if cat_nan_policy == 'new':
             if cat_new_value is None:
                 cat_new_value = '___null___'
@@ -234,7 +235,12 @@ def num_enc_process(N_data,num_policy,n_bins=2,y_train=None,is_regression=False,
                 N_data[item] = torch.from_numpy(N_data[item])
             if encoder is None:
                 tree_kwargs = {'min_samples_leaf': 64, 'min_impurity_decrease': 1e-4}
-                bins = compute_bins(N_data['train'],n_bins = n_bins,tree_kwargs = tree_kwargs,y=torch.from_numpy(y_train),regression=is_regression)
+                # Unary encoding compares directly with the training minimum.
+                bins = compute_bins(
+                    N_data['train'], n_bins=n_bins, tree_kwargs=tree_kwargs,
+                    y=torch.from_numpy(y_train), regression=is_regression,
+                    preserve_tree_precision=True,
+                )
                 encoder = UnaryEncoding(bins)
             for item in N_data:
                 N_data[item] = encoder(N_data[item]).cpu().numpy()    

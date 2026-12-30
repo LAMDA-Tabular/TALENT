@@ -1,0 +1,44 @@
+{
+    "ngboost": {
+        "model": {
+            "n_estimators": [
+                "categorical",
+                [
+                    2000
+                ]
+            ],
+            "early_stopping_rounds": [
+                "categorical",
+                [
+                    50
+                ]
+            ],
+            "learning_rate": [
+                "loguniform",
+                0.005,
+                0.2
+            ],
+            "max_depth": [
+                "int",
+                2,
+                6
+            ],
+            "min_samples_leaf": [
+                "int",
+                1,
+                50
+            ],
+            "minibatch_frac": [
+                "uniform",
+                0.5,
+                1.0
+            ],
+            "col_sample": [
+                "uniform",
+                0.5,
+                1.0
+            ]
+        },
+        "fit": {}
+    }
+}

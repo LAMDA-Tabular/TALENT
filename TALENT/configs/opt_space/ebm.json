@@ -1,0 +1,64 @@
+{
+    "ebm": {
+        "model": {
+            "max_leaves": [
+                "int",
+                2,
+                3
+            ],
+            "smoothing_rounds": [
+                "int",
+                0,
+                1000
+            ],
+            "learning_rate": [
+                "loguniform",
+                0.0025,
+                0.2
+            ],
+            "interactions": [
+                "categorical",
+                [
+                    0,
+                    "1x",
+                    "2x",
+                    "3x",
+                    "5x",
+                    "10x",
+                    "20x"
+                ]
+            ],
+            "interaction_smoothing_rounds": [
+                "int",
+                0,
+                200
+            ],
+            "min_hessian": [
+                "loguniform",
+                1e-10,
+                0.01
+            ],
+            "min_samples_leaf": [
+                "int",
+                2,
+                20
+            ],
+            "gain_scale": [
+                "loguniform",
+                0.5,
+                5.0
+            ],
+            "min_cat_samples": [
+                "int",
+                5,
+                20
+            ],
+            "cat_smooth": [
+                "loguniform",
+                5.0,
+                100.0
+            ]
+        },
+        "fit": {}
+    }
+}
