@@ -64,13 +64,17 @@ class Method(object, metaclass=abc.ABCMeta):
         self.trlog['args'] = vars(args)
         self.trlog['train_loss'] = []
         self.trlog['best_epoch'] = 0
-        if self.is_regression:
-            self.trlog['best_res'] = 1e10
-        else:
-            self.trlog['best_res'] = 0 
+        self.trlog['best_res'] = self._initial_score()
 
         self.args.device = get_device(getattr(args, "device", None))
 
+
+    def _initial_score(self):
+        # A real validation score can be zero. Strict trials must replace this
+        # sentinel before Optuna can count them as successfully evaluated.
+        if getattr(self.args, "require_complete_trials", False):
+            return float("nan")
+        return 1e10 if self.is_regression else 0
 
     def reset_stats_withconfig(self, config):
         """
@@ -90,10 +94,7 @@ class Method(object, metaclass=abc.ABCMeta):
         self.trlog['args'] = vars(self.args)
         self.trlog['train_loss'] = []
         self.trlog['best_epoch'] = 0
-        if self.is_regression:
-            self.trlog['best_res'] = 1e10
-        else:
-            self.trlog['best_res'] = 0
+        self.trlog['best_res'] = self._initial_score()
 
 
     def resolve_sample_size(self, n_rows):

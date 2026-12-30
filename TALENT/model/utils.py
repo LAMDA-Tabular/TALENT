@@ -733,10 +733,15 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     import optuna.trial
     from TALENT.benchmark.measurement import elapsed_call
     from TALENT.benchmark.scoring import Scorer
-    from TALENT.model.method_registry import get_method_spec
-    if not get_method_spec(args.model_type).supports_hpo:
+    from TALENT.model.method_registry import Architecture, get_method_spec
+    spec = get_method_spec(args.model_type)
+    if not spec.supports_hpo:
         raise ValueError(f"Method {args.model_type!r} does not support HPO. Disable tuning.")
     timeout = validate_hpo_budget(args)
+    if getattr(args, "require_complete_trials", False) and spec.architecture == Architecture.DEEP:
+        epochs = getattr(args, "max_epoch", 1)
+        if isinstance(epochs, bool) or not isinstance(epochs, Integral) or epochs < 1:
+            raise ValueError("Strict tuning requires a positive integer max_epoch for deep models")
     args.hpo_time = 0.0
     from TALENT.model.lib.tuning_metric import (
         validate_tune_metric, assert_tune_metric_supported, resolve_tune_metric,
@@ -952,6 +957,9 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     def objective(trial):
         config = sample_config(trial)
         trial.set_user_attr("config", config)
+        if getattr(args, "require_complete_trials", False):
+            # The single-split search reuses the adapter across candidates.
+            method.trlog["best_res"] = float("nan")
         method.fit(train_val_data, info, train=True, config=config)
         score = float(method.trlog['best_res'])
         if not np.isfinite(score):

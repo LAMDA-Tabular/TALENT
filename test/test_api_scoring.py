@@ -74,6 +74,26 @@ class PublicRunTests(unittest.TestCase):
                       {"train": self.y[:36], "val": self.y[36:48]})
         self.test = ({"test": self.x[48:]}, None, {"test": self.y[48:]})
 
+    def test_strict_trials_require_a_validation_score_but_allow_zero(self):
+        from TALENT.model.methods.base import Method
+
+        def run(epochs):
+            return TALENT.run("mlp", self.train, self.test, self.info, tune=True, n_trials=1,
+                              seed_num=1, save_path=self.path, device="cpu", max_epoch=epochs,
+                              evaluate_option="epoch-last", require_complete_trials=True)
+
+        with self.assertRaisesRegex(ValueError, "max_epoch"):
+            run(0)
+        with patch.object(Method, "validate", return_value=None), self.assertRaisesRegex(RuntimeError, "0 of 1"):
+            run(1)
+        self.assertFalse(list(self.path.rglob("*tuned.json")))
+
+        def zero_score(method, *args, **kwargs):
+            method.trlog["best_res"] = 0.0
+
+        with patch.object(Method, "validate", zero_score):
+            self.assertEqual(len(run(1).predictions), len(self.y[48:]))
+
     def test_configured_bin_count_survives_replay_and_explicit_overrides(self):
         for method, section in (("LogReg", "fit"), ("mlp", "training")):
             config = {"model": {}, section: {"n_bins": 7}}
