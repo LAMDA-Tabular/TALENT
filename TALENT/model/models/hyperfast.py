@@ -11,6 +11,7 @@ from sklearn.utils.validation import check_X_y, check_array, check_is_fitted
 from sklearn.impute import SimpleImputer
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from TALENT.model.method_registry import offline_weights_only
 from TALENT.model.lib.hyperfast.utils import (
     seed_everything,
     transform_data_for_main_network,
@@ -101,8 +102,10 @@ class HyperFastClassifier(BaseEstimator):
         return model
 
     def _download_model(self, url, local_path):
+        if offline_weights_only():
+            raise FileNotFoundError("HyperFast checkpoint unavailable in offline mode")
         print(
-            f"Downloading model from {url}, since no model was found at {local_path}",
+            f"Downloading the missing HyperFast checkpoint to {local_path}",
             flush=True,
         )
         response = requests.get(url)
@@ -112,7 +115,7 @@ class HyperFastClassifier(BaseEstimator):
                 f.write(response.content)
             print(f"Model downloaded and saved to {local_path}")
         else:
-            raise ConnectionError(f"Failed to download the model from {url}")
+            raise ConnectionError(f"HyperFast download failed (HTTP {response.status_code})")
 
     def _preprocess_fitting_data(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         x = np.array(x, dtype=np.float32).copy()

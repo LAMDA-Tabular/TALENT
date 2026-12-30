@@ -20,6 +20,82 @@ def config(kind, name):
     return json.loads((CONFIGS / kind / f"{name}.json").read_text(encoding="utf-8"))
 
 
+class CheckpointAccessTest(unittest.TestCase):
+    def test_hub_defaults_and_offline_cache(self):
+        import os
+        from unittest.mock import Mock
+        from TALENT.model.method_registry import download_from_hf_hub
+
+        hub = Mock()
+        flags = {"HF_HUB_OFFLINE": "0", "TRANSFORMERS_OFFLINE": "0", "HF_TOKEN": "dummy"}
+        with patch.dict(sys.modules, {"huggingface_hub": hub}), patch.dict(os.environ, flags):
+            download_from_hf_hub("demo/public", "weights", revision="v1")
+            hub.hf_hub_download.assert_called_once_with(repo_id="demo/public", filename="weights", revision="v1")
+            for flag in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):
+                with self.subTest(flag=flag), patch.dict(os.environ, {flag: "yes"}):
+                    download_from_hf_hub("demo/weights")
+                    hub.snapshot_download.assert_called_with(
+                        repo_id="demo/weights", revision=None, local_files_only=True, token=False
+                    )
+                    download_from_hf_hub("demo/weights", "file")
+                    hub.hf_hub_download.assert_called_with(
+                        repo_id="demo/weights", revision=None, filename="file", local_files_only=True, token=False
+                    )
+
+    def test_tabpfn_v2_offline_hit_and_miss(self):
+        import os
+        import traceback
+        from unittest.mock import Mock
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model import loading
+
+        hub = Mock()
+        with tempfile.TemporaryDirectory() as work, patch.dict(sys.modules, {"huggingface_hub": hub}), \
+                patch.dict(os.environ, {"HF_HUB_OFFLINE": "1"}), patch.object(loading, "_try_direct_downloads") as direct:
+            target = Path(work) / "tabpfn-v2-classifier.ckpt"
+            cfg = target.with_name("config.json")
+            cfg.write_text("existing", encoding="utf-8")
+            hub.hf_hub_download.side_effect = FileNotFoundError("dummy-private-url")
+            failed = loading.download_model(target, version="v2", which="classifier")
+            self.assertIsInstance(failed, list)
+            self.assertNotIn("dummy-private-url", "".join(traceback.format_exception(failed[0])))
+            self.assertTrue(hub.hf_hub_download.call_args.kwargs["local_files_only"])
+            self.assertFalse(hub.hf_hub_download.call_args.kwargs["token"])
+            direct.assert_not_called()
+            self.assertFalse(target.exists())
+            target.write_bytes(b"fixture")
+            hub.hf_hub_download.side_effect = None
+            hub.hf_hub_download.return_value = str(target)
+            self.assertEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
+            self.assertEqual(cfg.read_text(encoding="utf-8"), "existing")
+            self.assertEqual(target.read_bytes(), b"fixture")
+            direct.assert_not_called()
+
+    def test_offline_misses_never_use_direct_weight_urls(self):
+        import os
+        from TALENT.model.lib.tabpfn.utils import load_model_workflow
+        from TALENT.model.models.hyperfast import HyperFastClassifier
+
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, {"TRANSFORMERS_OFFLINE": "ON"}), \
+                patch("requests.get") as request:
+            with self.assertRaisesRegex(FileNotFoundError, "offline"):
+                load_model_workflow(0, 42, "", work)
+            with self.assertRaisesRegex(FileNotFoundError, "offline"):
+                HyperFastClassifier._download_model(None, "https://example.invalid", Path(work) / "weights")
+            request.assert_not_called()
+
+    def test_weight_hint_omits_provider_details(self):
+        import traceback
+        from TALENT.model.method_registry import weights_download_hint
+
+        with self.assertRaises(RuntimeError) as caught, weights_download_hint("tabpfn_v3"):
+            raise ConnectionError("dummy-private-url")
+        message = "".join(traceback.format_exception(caught.exception))
+        self.assertIn("HF_HUB_CACHE", message)
+        self.assertNotIn("dummy-private-url", message)
+        with self.assertRaisesRegex(ValueError, "configuration"), weights_download_hint("tabpfn_v3"):
+            raise ValueError("configuration")
+
+
 class MethodContractTest(unittest.TestCase):
     def test_interface(self):
         for name, spec in METHOD_REGISTRY.items():

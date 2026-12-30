@@ -8,8 +8,8 @@ serves both classification and regression. The alpha "Fast" checkpoint
 
 The open weights are released under a non-commercial license that must be
 accepted once. For headless runs (e.g. a cluster), accept the license on the
-Prior Labs platform and set ``TABPFN_TOKEN=<api key>`` (and optionally
-``TABPFN_NO_BROWSER=1``) before the first download.
+Prior Labs platform and supply ``TABPFN_TOKEN`` to the download process only.
+Use ``TABPFN_NO_BROWSER=1`` to disable browser prompts.
 
 Setup:
     pip install -U 'tabpfn>=9.0.0'

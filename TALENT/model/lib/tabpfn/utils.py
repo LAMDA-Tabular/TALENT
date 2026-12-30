@@ -19,6 +19,8 @@ from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_X_y, check_array, check_is_fitted
 from sklearn.utils import column_or_1d
 
+from TALENT.model.method_registry import offline_weights_only
+
 from . import transformer
 from . import encoders
 
@@ -168,6 +170,8 @@ def load_model_workflow(i, e, add_name, base_path, device='cpu', eval_addition='
     def check_file(e):
         model_file, model_path, results_file = get_file(e)
         if not Path(model_path).is_file():  # or Path(results_file).is_file():
+            if offline_weights_only():
+                raise FileNotFoundError("TabPFN checkpoint unavailable in offline mode")
             print('We have to download the TabPFN, as there is no checkpoint at ', model_path)
             print('It has about 100MB, so this might take a moment.')
             import requests

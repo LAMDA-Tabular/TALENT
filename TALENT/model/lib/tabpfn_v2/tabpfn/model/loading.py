@@ -17,6 +17,8 @@ from urllib.error import URLError
 import torch
 from torch import nn
 
+from TALENT.model.method_registry import offline_weights_only
+
 from .bar_distribution import FullSupportBarDistribution
 from .config import InferenceConfig
 from .encoders import (
@@ -128,14 +130,17 @@ def _try_huggingface_downloads(
     base_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        # Download model checkpoint
+        offline = offline_weights_only()
         local_path = hf_hub_download(
             repo_id=source.repo_id,
             filename=filename,
             local_dir=base_path.parent,
+            **({"local_files_only": True, "token": False} if offline else {}),
         )
-        # Move model file to desired location
-        Path(local_path).rename(base_path)
+        if Path(local_path) != base_path:
+            Path(local_path).rename(base_path)
+        if offline:
+            return
 
         # Download config.json
         try:
@@ -149,12 +154,12 @@ def _try_huggingface_downloads(
                 Path(config_local_path).rename(config_path)
             config_path.unlink()
         except Exception as e:
-            logger.warning(f"Failed to download config.json: {e!s}")
+            logger.warning("Failed to download config.json (%s)", type(e).__name__)
             # Continue even if config.json download fails
 
         logger.info(f"Successfully downloaded to {base_path}")
     except Exception as e:
-        raise Exception("HuggingFace download failed!") from e
+        raise RuntimeError(f"Hub download failed ({type(e).__name__})") from None
 
 
 def _try_direct_downloads(
@@ -205,7 +210,7 @@ def _try_direct_downloads(
 
         logger.info(f"Successfully downloaded to {base_path}")
     except Exception as e:
-        raise Exception("Direct download failed!") from e
+        raise RuntimeError(f"Direct download failed ({type(e).__name__})") from None
 
 
 def download_model(
@@ -238,14 +243,17 @@ def download_model(
         _try_huggingface_downloads(to, model_source, model_name)
         return "ok"
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"HuggingFace downloads failed: {e!s}")
+        logger.warning("Hugging Face download failed (%s)", type(e).__name__)
         errors.append(e)
+
+    if offline_weights_only():
+        return errors
 
     try:
         _try_direct_downloads(to, model_source, model_name)
         return "ok"
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"Direct URL downloads failed: {e!s}")
+        logger.warning("Direct URL download failed (%s)", type(e).__name__)
         errors.append(e)
 
     return errors
