@@ -198,6 +198,38 @@ class CheckpointAccessTest(unittest.TestCase):
                 self.assertNotEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
             self.assertEqual(urlopen.call_count, 1)
 
+    def test_hyperfast_retries_incomplete_checkpoint_and_reuses_valid_file(self):
+        import os
+        from types import SimpleNamespace
+        from TALENT.model.models import hyperfast
+
+        flags = {"HF_HUB_OFFLINE": "0", "TRANSFORMERS_OFFLINE": "0"}
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, flags), \
+                patch.object(hyperfast, "HyperFast"), patch.object(hyperfast.requests, "get") as get:
+            target = Path(work) / "cache" / "hyperfast.ckpt"
+            cfg = SimpleNamespace(model_path=str(target), model_url="mocked", device="cpu")
+            model = object.__new__(hyperfast.HyperFastClassifier)
+            response = get.return_value
+            response.status_code = 200
+            fixture = self._checkpoint()
+            response.headers = {"Content-Length": str(len(fixture) + 1)}
+            response.content = fixture
+            with self.assertRaisesRegex(OSError, "Incomplete"):
+                model._initialize_model(cfg)
+            self.assertFalse(target.exists())
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes(b"PK")
+            response.headers = {}
+            with patch("os.fsync", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                model._initialize_model(cfg)
+            self.assertEqual(target.read_bytes(), b"PK")
+            self.assertFalse(list(target.parent.glob(".talent-tmp-*")))
+            model._initialize_model(cfg)
+            self.assertEqual(target.read_bytes(), fixture)
+            with patch.dict(os.environ, {"HF_HUB_OFFLINE": "1"}):
+                model._initialize_model(cfg)
+            self.assertEqual(get.call_count, 3)
+
     def test_tabpfn_v2_online_download_preserves_sibling_config(self):
         import os
         from unittest.mock import Mock

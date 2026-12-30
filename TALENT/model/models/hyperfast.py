@@ -1,5 +1,5 @@
-import os
 import math
+from pathlib import Path
 import torch
 import requests
 import numpy as np
@@ -12,6 +12,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from TALENT.model.method_registry import offline_weights_only
+from TALENT.model.lib.tabpfn_checkpoint import checkpoint_available, save_checkpoint_response
 from TALENT.model.lib.hyperfast.utils import (
     seed_everything,
     transform_data_for_main_network,
@@ -87,7 +88,7 @@ class HyperFastClassifier(BaseEstimator):
 
     def _initialize_model(self, cfg):
         model = HyperFast(cfg).to(cfg.device)
-        if not os.path.exists(cfg.model_path):
+        if not checkpoint_available(Path(cfg.model_path)):
             self._download_model(cfg.model_url, cfg.model_path)
 
         try:
@@ -109,13 +110,10 @@ class HyperFastClassifier(BaseEstimator):
             flush=True,
         )
         response = requests.get(url)
-        if response.status_code == 200:
-            os.makedirs(os.path.dirname(local_path) or ".", exist_ok=True)
-            with open(local_path, "wb") as f:
-                f.write(response.content)
-            print(f"Model downloaded and saved to {local_path}")
-        else:
+        if response.status_code != 200:
             raise ConnectionError(f"HyperFast download failed (HTTP {response.status_code})")
+        save_checkpoint_response(Path(local_path), response.content, response.headers)
+        print(f"Model downloaded and saved to {local_path}")
 
     def _preprocess_fitting_data(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         x = np.array(x, dtype=np.float32).copy()
