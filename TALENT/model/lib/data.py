@@ -235,7 +235,12 @@ def num_enc_process(N_data,num_policy,n_bins=2,y_train=None,is_regression=False,
                 N_data[item] = torch.from_numpy(N_data[item])
             if encoder is None:
                 tree_kwargs = {'min_samples_leaf': 64, 'min_impurity_decrease': 1e-4}
-                bins = compute_bins(N_data['train'],n_bins = n_bins,tree_kwargs = tree_kwargs,y=torch.from_numpy(y_train),regression=is_regression)
+                # Unary encoding compares directly with the training minimum.
+                bins = compute_bins(
+                    N_data['train'], n_bins=n_bins, tree_kwargs=tree_kwargs,
+                    y=torch.from_numpy(y_train), regression=is_regression,
+                    preserve_tree_precision=True,
+                )
                 encoder = UnaryEncoding(bins)
             for item in N_data:
                 N_data[item] = encoder(N_data[item]).cpu().numpy()    
