@@ -12,15 +12,14 @@ from sklearn.utils.validation import check_is_fitted
 
 from TALENT.model.lib.sklearn_compat import validate_data
 
-from .preprocessing import TransformToNumerical, EnsembleGenerator_Reg
+from .preprocessing import FeatureReductionMixin, TransformToNumerical, EnsembleGenerator_Reg
 from .model.tabswift import TabSwift
-from sklearn.preprocessing import QuantileTransformer
 warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
 from sklearn.preprocessing import StandardScaler
 
 
 
-class TabSwiftRegressor(RegressorMixin, BaseEstimator):
+class TabSwiftRegressor(RegressorMixin, FeatureReductionMixin, BaseEstimator):
     """
     Parameters
     ----------
@@ -35,6 +34,9 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         - 'robust': Scale using median and quantiles
         Can be a single string or a list of methods to use across ensemble members.
         When set to None, it will use ["none", "power"].
+
+    feature_reduction : {"balanced", "pca"}, default="balanced"
+        Sample up to 100 nonconstant features per member or project wide tables using PCA.
 
     feat_shuffle_method : str, default='latin'
         Feature permutation strategy:
@@ -133,6 +135,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         enable_dim_reduction: bool = True,
         rp_dim: int = 32768,  # 2^15
         pca_dim: int = 100,
+        feature_reduction: str = "balanced",
     ):
         self.n_estimators = n_estimators
         self.norm_methods = norm_methods
@@ -153,6 +156,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         self.enable_dim_reduction = enable_dim_reduction
         self.rp_dim = rp_dim
         self.pca_dim = pca_dim
+        self.feature_reduction = feature_reduction
         # 初始化用于存储状态的变量
         self.rp_matrix_ = None
         self.pca_ = None
@@ -200,72 +204,6 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
         self.model_.load_state_dict(checkpoint["state_dict"])
         # print(self.model_)
         self.model_.eval()
-
-
-    def _apply_dimensionality_transform(self, X, is_fitting=False):
-        """
-        极简策略：
-        - <= 100维：无损返回 (No action)
-        - > 100维：分位数变换 + 中心化 + PCA降维 (Compression)
-        """
-        if not self.enable_dim_reduction:
-            return X
-
-        n_samples, n_features_orig = X.shape
-        target_dim = self.pca_dim  # 100
-        device = self.device_
-
-        # ---------------------------------------------------------
-        # 路径 A：<= 100维，直接返回原始特征
-        # ---------------------------------------------------------
-        if n_features_orig <= target_dim:
-            return X
-
-        # ---------------------------------------------------------
-        # 路径 B：> 100维，执行精华压缩
-        # ---------------------------------------------------------
-        # 1. 分位数变换 (强制正态化，为 PCA 扫清分布障碍)
-        if is_fitting:
-            self.quantile_transformer_ = QuantileTransformer(
-                output_distribution='normal',
-                random_state=self.random_state,
-                n_quantiles=min(n_samples, 1000)
-            )
-            X_trans = self.quantile_transformer_.fit_transform(X)
-        else:
-            X_trans = self.quantile_transformer_.transform(X)
-
-        X_tensor = torch.from_numpy(X_trans).float().to(device)
-
-        # 2. 严格中心化
-        if is_fitting:
-            self.pca_input_mean_ = X_tensor.mean(dim=0)
-        X_centered = X_tensor - self.pca_input_mean_
-
-        # 3. 执行 PCA 降维
-        if is_fitting:
-            # 使用 lowrank SVD 提取前 100 个主成分
-            # M=torch.zeros_like 因为我们已经手动减过均值了
-            U, S, V = torch.svd_lowrank(X_centered, q=target_dim, M=torch.zeros_like(self.pca_input_mean_))
-
-            # 符号对齐 (SVD Flip) 确保推理稳定性
-            max_abs_cols = torch.argmax(torch.abs(U), dim=0)
-            signs = torch.sign(U[max_abs_cols, range(U.shape[1])])
-            self.pca_v_ = V * signs
-            X_reduced = U * S.unsqueeze(0) * signs
-        else:
-            X_reduced = torch.matmul(X_centered, self.pca_v_)
-
-
-        if is_fitting:
-            self.final_mean_ = X_reduced.mean(dim=0)
-            self.final_var_ = X_reduced.var(dim=0, unbiased=False)
-
-        eps = 1e-6
-        X_out = (X_reduced - self.final_mean_) / torch.sqrt(self.final_var_ + eps)
-
-        return X_out.detach().cpu().numpy()
-
 
 
     def fit(self, X, y):
@@ -340,6 +278,7 @@ class TabSwiftRegressor(RegressorMixin, BaseEstimator):
 
         self.ensemble_generator_ = EnsembleGenerator_Reg(
             n_estimators=self.n_estimators,
+            max_features=100 if self.enable_dim_reduction and self.feature_reduction == "balanced" else None,
             norm_methods=self.norm_methods or ["none", "power"],
             feat_shuffle_method=self.feat_shuffle_method,
             class_shift=self.class_shift,

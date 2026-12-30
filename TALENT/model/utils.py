@@ -776,11 +776,15 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
             search_space["model"].pop("n_ensemble", None)
             fixed_model["n_ensemble"] = general["n_estimators"]
         local = iLTMMethod.local_checkpoint(general, fixed_model)
-        if local is not None:
-            supplied["general"] = {**general, "model_path": local}
+        recipe = iLTMMethod.explicit_mix(fixed_model)
+        if local is not None or recipe is not None:
             for key in ("checkpoint", "checkpoint_mix"):
                 fixed_model.pop(key, None)
                 search_space["model"].pop(key, None)
+            if local is not None:
+                supplied["general"] = {**general, "model_path": local}
+            else:
+                fixed_model["checkpoint_mix"] = recipe
     if supplied and tuned_config_path is not None:
         from joblib import hash as hash_config
         key = hash_config((supplied, search_space))

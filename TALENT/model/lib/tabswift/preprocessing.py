@@ -8,6 +8,8 @@ from copy import deepcopy
 from typing import List, Optional
 
 import numpy as np
+import torch
+from scipy.optimize import fminbound
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer, make_column_selector
 from sklearn.impute import SimpleImputer
@@ -21,6 +23,57 @@ from sklearn.preprocessing import (
 from sklearn.utils.validation import check_is_fitted
 
 from TALENT.model.lib.sklearn_compat import validate_data
+
+
+class FeatureReductionMixin:
+    """Shared high-dimensional preprocessing for both TabSwift estimators."""
+
+    def _apply_dimensionality_transform(self, X, is_fitting=False):
+        if self.feature_reduction not in ("balanced", "pca"):
+            raise ValueError("TabSwift feature_reduction must be 'balanced' or 'pca'.")
+        if not self.enable_dim_reduction or self.feature_reduction != "pca" or X.shape[1] <= self.pca_dim:
+            return X
+
+        if is_fitting:
+            self.quantile_transformer_ = QuantileTransformer(
+                output_distribution="normal", random_state=self.random_state,
+                n_quantiles=min(len(X), 1000),
+            )
+            values = self.quantile_transformer_.fit_transform(X)
+        else:
+            values = self.quantile_transformer_.transform(X)
+        values = torch.as_tensor(values, dtype=torch.float32, device=self.device_)
+        if is_fitting:
+            self.pca_input_mean_ = values.mean(dim=0)
+        centered = values - self.pca_input_mean_
+        if is_fitting:
+            u, _, v = torch.svd_lowrank(centered, q=min(self.pca_dim, len(X)))
+            # Fix the sign of each axis using its largest loading in U.
+            signs = u.gather(0, u.abs().argmax(dim=0, keepdim=True)).sign()
+            self.pca_v_ = v * signs
+
+        # With an approximate SVD, U * S can differ from X @ V. Project
+        # context and queries with exactly the same fitted matrix.
+        projected = centered @ self.pca_v_
+        if is_fitting:
+            self.final_mean_ = projected.mean(dim=0)
+            self.final_var_ = projected.var(dim=0, unbiased=False)
+        return ((projected - self.final_mean_) / (self.final_var_ + 1e-6).sqrt()).cpu().numpy()
+
+
+def _balanced_columns(width, limit, members, seed):
+    """Choose without replacement, breaking ties randomly among least-used columns."""
+    rng = torch.Generator(device="cpu")
+    if seed is None:
+        rng.seed()
+    else:
+        rng.manual_seed(int(seed))
+    counts = torch.zeros(width, dtype=torch.long, device="cpu")
+    for _ in range(members):
+        order = torch.randperm(width, generator=rng, device="cpu")
+        chosen = order[torch.argsort(counts[order], stable=True)[:limit]]
+        counts[chosen] += 1
+        yield chosen[torch.randperm(limit, generator=rng, device="cpu")].tolist()
 
 
 class TransformToNumerical(TransformerMixin, BaseEstimator):
@@ -127,7 +180,7 @@ class UniqueFeatureFilter(TransformerMixin, BaseEstimator):
     Notes
     -----
     1. Features with unique values <= threshold are removed.
-    2. When the input dataset has very few samples (n_samples <= threshold), all features are preserved
+    2. For thresholds above 1 and n_samples <= threshold, all features are preserved
        regardless of their unique value counts. This is a safety mechanism because:
        - With few samples, it's difficult to reliably assess feature variability
        - A feature might appear constant in few samples but vary in the complete dataset
@@ -153,14 +206,14 @@ class UniqueFeatureFilter(TransformerMixin, BaseEstimator):
         """
         X = validate_data(self, X)
 
-        # If there are very few samples, keep all features
-        if X.shape[0] <= self.threshold:
+        if self.threshold == 1:
+            self.features_to_keep_ = np.any(X != X[0], axis=0)
+        elif X.shape[0] <= self.threshold:
             self.features_to_keep_ = np.ones(self.n_features_in_, dtype=bool)
         else:
-            # For each feature, check if it has more than threshold unique values
-            self.features_to_keep_ = np.array(
-                [len(np.unique(X[:, i])) > self.threshold for i in range(self.n_features_in_)]
-            )
+            self.features_to_keep_ = np.array([len(np.unique(col)) > self.threshold for col in X.T])
+        if not self.features_to_keep_.any():
+            raise ValueError("TabSwift requires at least one non-constant training feature.")
 
         self.n_features_out_ = np.sum(self.features_to_keep_)
 
@@ -371,6 +424,43 @@ class CustomStandardScaler(TransformerMixin, BaseEstimator):
         return X_clipped
 
 
+class _TabSwiftPowerTransformer(PowerTransformer):
+    """Cache the fixed terms of the Yeo-Johnson likelihood for standardized columns."""
+
+    def _yeo_johnson_optimize(self, x):
+        # Keep sklearn's handling of other dtypes, missing values and one-sided data.
+        if x.dtype != np.float64 or not np.isfinite(x).all() or x.min() >= 0 or x.max() <= 0:
+            return super()._yeo_johnson_optimize(x)
+
+        positive = x >= 0
+        negative = ~positive
+        logs = np.log1p(np.abs(x))
+        jacobian = np.sum(np.sign(x) * logs)
+        pos, neg = logs[positive], logs[negative]
+        transformed = np.empty_like(logs)
+        info = np.finfo(x.dtype)
+
+        def power(values, exponent):
+            if abs(exponent) < info.eps:
+                return values
+            return np.expm1(exponent * values) / exponent
+
+        def objective(lmbda):
+            transformed[positive] = power(pos, lmbda)
+            transformed[negative] = -power(neg, 2 - lmbda)
+            variance = transformed.var()
+            if variance < info.tiny or not np.isfinite(variance):
+                return np.inf
+            return len(x) / 2 * np.log(variance) - (lmbda - 1) * jacobian
+
+        # Match scipy.stats.yeojohnson_normmax's safe exponent range for
+        # mixed signs. Both lambda and 2 - lambda must fit the bounds.
+        scale = 2 * np.log1p(20 * np.max(np.abs(x)))
+        lo = (np.log(info.tiny) - np.log(info.eps)) / scale
+        hi = (np.log(info.max) + np.log(info.eps)) / scale
+        return fminbound(objective, max(lo, 2 - hi), min(hi, 2 - lo), xtol=1.48e-8)
+
+
 class PreprocessingPipeline(TransformerMixin, BaseEstimator):
     """Preprocessing pipeline for tabular data.
 
@@ -431,7 +521,7 @@ class PreprocessingPipeline(TransformerMixin, BaseEstimator):
         # 2. Apply normalization
         if self.normalization_method != "none":
             if self.normalization_method == "power":
-                self.normalizer_ = PowerTransformer(method="yeo-johnson", standardize=True)
+                self.normalizer_ = _TabSwiftPowerTransformer(method="yeo-johnson", standardize=True)
             elif self.normalization_method == "quantile":
                 self.normalizer_ = QuantileTransformer(output_distribution="normal")
             elif self.normalization_method == "robust":
@@ -672,8 +762,10 @@ class EnsembleGenerator(TransformerMixin, BaseEstimator):
         class_shift: bool = True,
         outlier_threshold: float = 4.0,
         random_state: Optional[int] = None,
+        max_features: Optional[int] = None,
     ):
         self.n_estimators = n_estimators
+        self.max_features = max_features
         self.norm_methods = norm_methods
         self.feat_shuffle_method = feat_shuffle_method
         self.class_shift = class_shift
@@ -702,6 +794,8 @@ class EnsembleGenerator(TransformerMixin, BaseEstimator):
             Fitted generator.
         """
         validate_data(self, X, y)
+        if not isinstance(self.n_estimators, (int, np.integer)) or self.n_estimators < 1:
+            raise ValueError("TabSwift n_estimators must be a positive integer.")
 
         if self.norm_methods is None:
             self.norm_methods_ = ["none", "power"]
@@ -748,8 +842,14 @@ class EnsembleGenerator(TransformerMixin, BaseEstimator):
             - shift_offsets: OrderedDict mapping normalization methods to lists of class shift offsets
         """
 
-        shuffler = FeatureShuffler(self.n_features_in_, self.feat_shuffle_method, self.random_state)
-        shuffle_patterns = shuffler.shuffle(self.n_estimators)
+        balanced = self.max_features is not None and self.n_features_in_ > self.max_features
+        if balanced:
+            # Preserve the class-shift schedule of a limit-wide Latin ensemble.
+            # Avoid building a quadratic Latin square over the original width.
+            shuffle_patterns = range(self.max_features if self.n_estimators > 1 else 1)
+        else:
+            shuffler = FeatureShuffler(self.n_features_in_, self.feat_shuffle_method, self.random_state)
+            shuffle_patterns = shuffler.shuffle(self.n_estimators)
 
         if self.class_shift and self.n_estimators > 1:
             shift_offsets = self.rng_.sample(range(self.n_classes_), self.n_classes_)
@@ -759,23 +859,31 @@ class EnsembleGenerator(TransformerMixin, BaseEstimator):
         shuffle_shift_configs = list(itertools.product(shuffle_patterns, shift_offsets))
         self.rng_.shuffle(shuffle_shift_configs)
 
-        shuffle_shift_norm_configs = list(itertools.product(shuffle_shift_configs, self.norm_methods_))
-        shuffle_shift_norm_configs = shuffle_shift_norm_configs[: self.n_estimators]
-
-        # Reorganize configs so that those with the same normalization method are grouped together
-        used_methods = list(set([config[1] for config in shuffle_shift_norm_configs]))
-
+        configs = itertools.product(shuffle_shift_configs, self.norm_methods_)
+        if balanced:
+            configs = itertools.cycle(configs)
         ensemble_configs = OrderedDict()
-        shuffle_patterns = OrderedDict()
-        shift_offsets = OrderedDict()
+        for view, method in itertools.islice(configs, self.n_estimators):
+            ensemble_configs.setdefault(method, []).append(view)
 
-        for method in used_methods:
-            shuffle_shift_configs = [config[0] for config in shuffle_shift_norm_configs if config[1] == method]
-            shuffle_patterns[method] = [config[0] for config in shuffle_shift_configs]
-            shift_offsets[method] = [config[1] for config in shuffle_shift_configs]
-            ensemble_configs[method] = shuffle_shift_configs
+        # Keep a stable group order across Python hash seeds. With the
+        # default methods the benchmark visits power before none.
+        ensemble_configs = OrderedDict(reversed(ensemble_configs.items()))
+        if balanced:
+            # Interleave the groups so each member gets its own subset.
+            columns = _balanced_columns(self.n_features_in_, self.max_features,
+                                        self.n_estimators, self.random_state)
+            for i in range(max(map(len, ensemble_configs.values()))):
+                for views in ensemble_configs.values():
+                    if i < len(views):
+                        views[i] = (next(columns), views[i][1])
 
+        shuffle_patterns = OrderedDict((m, [p for p, _ in views]) for m, views in ensemble_configs.items())
+        shift_offsets = OrderedDict((m, [s for _, s in views]) for m, views in ensemble_configs.items())
         return ensemble_configs, shuffle_patterns, shift_offsets
+
+    def _shift_labels(self, y, shift_offset):
+        return (y + shift_offset) % self.n_classes_
 
     def transform(self, X):
         """Combines training and test data to create different in-context learning prompts.
@@ -818,237 +926,14 @@ class EnsembleGenerator(TransformerMixin, BaseEstimator):
             y_ensemble = []
             for shuffle_pattern, shift_offset in shuffle_shift_configs:
                 X_ensemble.append(X_variant[:, shuffle_pattern])
-                y_ensemble.append((y + shift_offset) % self.n_classes_)
+                y_ensemble.append(self._shift_labels(y, shift_offset))
             data[norm_method] = (np.stack(X_ensemble, axis=0), np.stack(y_ensemble, axis=0))
 
         return data
 
 
+class EnsembleGenerator_Reg(EnsembleGenerator):
+    """Regression keeps target values unchanged across views."""
 
-class EnsembleGenerator_Reg(TransformerMixin, BaseEstimator):
-    """Generate ensemble variants for robust tabular prediction.
-
-    This class creates diverse data variants through:
-    1. Applying different normalization techniques
-    2. Permuting feature orders to exploit position-invariance in transformer architectures
-    3. Shifting class labels to prevent overfitting to specific class index patterns
-
-    Parameters
-    ----------
-    n_estimators : int
-        Number of ensemble variants to generate.
-
-    norm_methods : str or list[str] or None, default=None
-        Normalization methods to apply:
-        - 'none': No normalization
-        - 'power': Yeo-Johnson power transform
-        - 'quantile': Transform features using quantiles information
-        - 'robust': Scale using median and quantiles
-    If set to None, ['none', 'power'] will be applied.
-
-    feat_shuffle_method : str, default='latin'
-        Feature permutation strategy:
-        - 'none': No shuffling and preserve original feature order
-        - 'shift': Circular shifting
-        - 'random': Random permutation
-        - 'latin': Latin square patterns
-
-    class_shift : bool, default=True
-        Whether to apply cyclic shifts to class labels.
-
-    outlier_threshold : float, default=4.0
-        Z-score threshold for outlier detection and clipping.
-
-    random_state : int or None, default=None
-        Seed for reproducible ensemble generation.
-
-    Attributes
-    ----------
-    n_features_in_ : int
-        Number of input features after filtering.
-
-    n_classes_ : int
-        Number of unique target classes.
-
-    unique_filter_ : UniqueFeatureFilter
-        Filter that removes features with only one unique value.
-
-    preprocessors_ : dict
-        Maps normalization methods to fitted preprocessing pipelines.
-
-    ensemble_configs_ : OrderedDict
-        Generated ensemble configurations, organized by normalization method.
-        Keys are normalization methods and values are lists of (feature_pattern, shift_offset) tuples.
-
-    feature_shuffle_patterns_ : OrderedDict
-        Maps normalization methods to lists of feature index permutations.
-
-    class_shift_offsets_ : OrderedDict
-        Maps normalization methods to lists of class shift offsets.
-
-    X_ : ndarray
-        Training feature data after filtering.
-
-    y_ : ndarray
-        Training target values.
-    """
-
-    def __init__(
-        self,
-        n_estimators: int,
-        norm_methods: str | List[str] | None = None,
-        feat_shuffle_method: str = "latin",
-        class_shift: bool = True,
-        outlier_threshold: float = 4.0,
-        random_state: Optional[int] = None,
-    ):
-        self.n_estimators = n_estimators
-        self.norm_methods = norm_methods
-        self.feat_shuffle_method = feat_shuffle_method
-        self.class_shift = class_shift
-        self.outlier_threshold = outlier_threshold
-        self.random_state = random_state
-
-    def fit(self, X, y):
-        """Create ensemble configurations and fit preprocessing pipelines.
-
-        This method:
-        1. Removes features with only one unique value
-        2. Generates diverse ensemble configurations
-        3. Fits preprocessing pipelines for each normalization method
-
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            Training feature data.
-
-        y : array-like of shape (n_samples,)
-            Training target values.
-
-        Returns
-        -------
-        self : object
-            Fitted generator.
-        """
-        validate_data(self, X, y)
-
-        if self.norm_methods is None:
-            self.norm_methods_ = ["none", "power"]
-        else:
-            if isinstance(self.norm_methods, str):
-                self.norm_methods_ = [self.norm_methods]
-            else:
-                self.norm_methods_ = self.norm_methods
-
-        # Filter unique features
-        self.unique_filter_ = UniqueFeatureFilter()
-        X = self.unique_filter_.fit_transform(X)
-
-        self.X_ = X
-        self.y_ = y
-
-        # override n_features_in_ to account for unique feature filtering
-        self.n_features_in_ = X.shape[1]
-        self.n_classes_ = len(np.unique(y))
-
-        self.rng_ = random.Random(self.random_state)
-        self.ensemble_configs_, self.feature_shuffle_patterns_, self.class_shift_offsets_ = self._generate_ensemble()
-
-        self.preprocessors_ = {}
-        for norm_method in self.ensemble_configs_:
-            if norm_method not in self.preprocessors_:
-                preprocessor = PreprocessingPipeline(
-                    normalization_method=norm_method, outlier_threshold=self.outlier_threshold
-                )
-                preprocessor.fit(X)
-                self.preprocessors_[norm_method] = preprocessor
-
-        return self
-
-    def _generate_ensemble(self):
-        """Create diverse ensemble configurations grouped by normalization method.
-
-        Returns
-        -------
-        tuple
-            Three-element tuple containing:
-            - ensemble_configs: OrderedDict mapping normalization methods to shuffle-shift configs
-            - shuffle_patterns: OrderedDict mapping normalization methods to lists of feature shuffle patterns
-            - shift_offsets: OrderedDict mapping normalization methods to lists of class shift offsets
-        """
-
-        shuffler = FeatureShuffler(self.n_features_in_, self.feat_shuffle_method, self.random_state)
-        shuffle_patterns = shuffler.shuffle(self.n_estimators)
-
-        if self.class_shift and self.n_estimators > 1:
-            shift_offsets = self.rng_.sample(range(self.n_classes_), self.n_classes_)
-        else:
-            shift_offsets = [0]
-
-        shuffle_shift_configs = list(itertools.product(shuffle_patterns, shift_offsets))
-        self.rng_.shuffle(shuffle_shift_configs)
-
-        shuffle_shift_norm_configs = list(itertools.product(shuffle_shift_configs, self.norm_methods_))
-        shuffle_shift_norm_configs = shuffle_shift_norm_configs[: self.n_estimators]
-
-        # Reorganize configs so that those with the same normalization method are grouped together
-        used_methods = list(set([config[1] for config in shuffle_shift_norm_configs]))
-
-        ensemble_configs = OrderedDict()
-        shuffle_patterns = OrderedDict()
-        shift_offsets = OrderedDict()
-
-        for method in used_methods:
-            shuffle_shift_configs = [config[0] for config in shuffle_shift_norm_configs if config[1] == method]
-            shuffle_patterns[method] = [config[0] for config in shuffle_shift_configs]
-            shift_offsets[method] = [config[1] for config in shuffle_shift_configs]
-            ensemble_configs[method] = shuffle_shift_configs
-
-        return ensemble_configs, shuffle_patterns, shift_offsets
-
-    def transform(self, X):
-        """Combines training and test data to create different in-context learning prompts.
-
-        For each normalization method:
-        1. Preprocesses data once using the fitted pipeline for that method
-        2. Applies each feature permutation and class shift within that method's group
-
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            Test input data to be combined with training data.
-
-        Returns
-        -------
-        OrderedDict
-            Dictionary mapping normalization methods to tuples of (X_ensemble, y_ensemble) where:
-            - X_ensemble: array of shape (n_variants_for_method, n_samples_combined, n_features)
-              Contains the preprocessed and feature-permuted combined data
-            - y_ensemble: array of shape (n_variants_for_method, n_samples_train)
-              Contains the class-shifted training labels
-        """
-
-        check_is_fitted(self, ["ensemble_configs_"])
-
-        # Unique feature filtering
-        X = self.unique_filter_.transform(X)
-        y = self.y_
-
-        data = OrderedDict()
-        for norm_method, shuffle_shift_configs in self.ensemble_configs_.items():
-            # Apply preprocessing
-            preprocessor = self.preprocessors_[norm_method]
-            X_variant = np.concatenate(
-                [preprocessor.X_transformed_, preprocessor.transform(X)],
-                axis=0,
-            )
-            # Shuffle features and shift class labels
-            X_ensemble = []
-            y_ensemble = []
-            for shuffle_pattern, shift_offset in shuffle_shift_configs:
-                X_ensemble.append(X_variant[:, shuffle_pattern])
-                # y_ensemble.append((y + shift_offset) % self.n_classes_)
-                y_ensemble.append(y )
-            data[norm_method] = (np.stack(X_ensemble, axis=0), np.stack(y_ensemble, axis=0))
-
-        return data
+    def _shift_labels(self, y, shift_offset):
+        return y

@@ -18,12 +18,36 @@ class iLTMMethod(SklearnFoundationMethod):
     supports_tuning = True
 
     @staticmethod
+    def _checkpoint_name(member):
+        """Expand local paths without rewriting built-in backend aliases."""
+        if not isinstance(member, (str, Path)) or not str(member).strip():
+            raise ValueError("An iLTM checkpoint must be a local file or backend alias.")
+        path = Path(member).expanduser()
+        if path.is_file():
+            return str(path)
+        if isinstance(member, Path) or path.parent != Path(".") or path.suffix == ".pth":
+            raise FileNotFoundError(f"Missing iLTM checkpoint file: {path}")
+        return member
+
+    @staticmethod
+    def explicit_mix(model):
+        """Preserve ordered recipes (including duplicate members) across tuning."""
+        mix = model.get("checkpoint_mix")
+        if not isinstance(mix, (tuple, list)):
+            return None
+        if not mix:
+            raise ValueError("iLTM checkpoint_mix must contain at least one checkpoint.")
+        return [iLTMMethod._checkpoint_name(member) for member in mix]
+
+    @staticmethod
     def local_checkpoint(general, model):
         path = general.get("model_path")
         if path is None:
             checkpoint = model.get("checkpoint")
-            if checkpoint is not None and Path(checkpoint).expanduser().is_file():
-                path = checkpoint
+            if checkpoint is not None:
+                name = iLTMMethod._checkpoint_name(checkpoint)
+                if Path(name).is_file():
+                    path = name
         if path is None:
             return None
         if model.get("checkpoint_mix") is not None:
@@ -39,6 +63,9 @@ class iLTMMethod(SklearnFoundationMethod):
         options = dict(model_config)
         general = self.args.config.get("general", {}) or {}
         local = self.local_checkpoint(general, options)
+        recipe = self.explicit_mix(options)
+        if recipe is not None:
+            options["checkpoint_mix"] = recipe
 
         try:
             from iltm import iLTMClassifier, iLTMRegressor

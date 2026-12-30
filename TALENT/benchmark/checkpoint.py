@@ -36,12 +36,26 @@ def run_identity(spec, data, protocol, options, root):
         config = defaults.get("config", {})
     assets = {}
     general = (config or {}).get("general") or {}
-    for key in ("model_path", "model_weight_path", "checkpoint_path", "weights", "inference_config"):
-        value = general.get(key)
+    paths = {key: general.get(key) for key in (
+        "model_path", "model_weight_path", "checkpoint_path", "weights", "inference_config"
+    )}
+    if spec.name == "iltm":
+        model = (config or {}).get("model") or {}
+        paths["model.checkpoint"] = model.get("checkpoint")
+        mix = model.get("checkpoint_mix")
+        if isinstance(mix, (tuple, list)):
+            for i, member in enumerate(mix):
+                paths[f"model.checkpoint_mix[{i}]"] = member
+    digests = {}
+    for key, value in paths.items():
         if not isinstance(value, (str, os.PathLike)) or not os.fspath(value):
             continue
         asset = Path(value).expanduser().resolve()
-        if asset.exists():
+        if key.startswith("model.") and not asset.is_file():
+            continue
+        if asset in digests:
+            assets[key] = digests[asset]
+        elif asset.exists():
             digest = hashlib.sha256()
             files = ((asset,) if asset.is_file() else
                      sorted(p for p in asset.rglob("*") if p.is_file() and root not in p.parents))
@@ -52,7 +66,7 @@ def run_identity(spec, data, protocol, options, root):
                     for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                         contents.update(chunk)
                 digest.update(contents.digest())
-            assets[key] = digest.hexdigest()
+            assets[key] = digests[asset] = digest.hexdigest()
 
     device = get_device(effective.get("device"), gpu=effective.get("gpu"))
     hardware = [platform.system(), platform.machine(), platform.processor(), str(device)]
