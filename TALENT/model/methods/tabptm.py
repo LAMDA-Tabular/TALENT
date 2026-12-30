@@ -196,18 +196,28 @@ class TabPTMMethod(Method):
         return vl, vres, metric_name, test_logit
 
 
-    def bray_curtis_dist(self, X, centers_c, weights=None):
+    @staticmethod
+    def _bray_curtis_ratios(X, centers_c, weights):
         def norm(values):
             values = values.abs()
             return (values if weights is None else values * weights).sum(dim=-1)
 
         numerator = norm(X[:, None, :] - centers_c[None, :, :])
         denominator = norm(X[:, None, :] + centers_c[None, :, :])
-        # Zero vectors coincide. Opposite signed vectors have an unbounded
-        # ratio, so rank them after all finite neighbours of this query.
+        # Zero vectors coincide. Keep opposite vectors unbounded until
+        # all candidates for this query can be compared on the same scale.
         zero = denominator == 0
         distances = numerator.masked_fill(zero, 0) / denominator.masked_fill(zero, 1)
-        return torch.where(zero & (numerator > 0), distances.amax(dim=1, keepdim=True) + 1, distances)
+        return distances.masked_fill(zero & (numerator > 0), torch.inf)
+
+    @staticmethod
+    def _finite_bray_curtis(distances, dim=1):
+        unbounded = distances.isposinf()
+        largest = distances.masked_fill(unbounded, 0).amax(dim=dim, keepdim=True)
+        return torch.where(unbounded, largest + 1, distances)
+
+    def bray_curtis_dist(self, X, centers_c, weights=None):
+        return self._finite_bray_curtis(self._bray_curtis_ratios(X, centers_c, weights))
 
     def canberra_dist(self, X, centers_c, weights = None):
         if weights != None:
@@ -303,7 +313,7 @@ class TabPTMMethod(Method):
                 elif distance_type == 'che':
                     distance_pos_c = torch.cdist(X, centers_c, p=float('inf'))
                 elif distance_type == 'bra':
-                    distance_pos_c = self.bray_curtis_dist(X, centers_c, self.mi)
+                    distance_pos_c = self._bray_curtis_ratios(X, centers_c, self.mi)
                 elif distance_type == 'can':
                     distance_pos_c = self.canberra_dist(X, centers_c, self.mi)
 
@@ -323,7 +333,11 @@ class TabPTMMethod(Method):
                 distance_pos_c_list.append(topk_pos_c)
                 valid_pos_c_list.append(positions < count)
 
-            distance_pos_list.append(torch.stack(distance_pos_c_list))
+            candidates = torch.stack(distance_pos_c_list)
+            if distance_type == 'bra':
+                # Bound across classes before redistributing unused quota.
+                candidates = self._finite_bray_curtis(candidates, dim=(0, 2))
+            distance_pos_list.append(candidates)
             valid_pos_list.append(torch.stack(valid_pos_c_list))
 
         X_meta = torch.stack(distance_pos_list).permute([2, 1, 0, 3]).contiguous()  # num_inst x num_class x len(distance_list) x numK       

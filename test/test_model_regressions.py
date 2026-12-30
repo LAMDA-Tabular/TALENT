@@ -71,6 +71,22 @@ class DistributionTests(unittest.TestCase):
             torch.testing.assert_close(d[1, :3], torch.tensor([1., 1/3, 3.]))
             self.assertGreater(d[1, 3], d[1, 2])
 
+    def test_tabptm_ranks_opposite_centres_after_finite_distances_across_classes(self):
+        from TALENT.model.methods.tabptm import TabPTMMethod
+
+        method = object.__new__(TabPTMMethod)
+        method.distance, method.numK = "bra", 32
+        method.mi = torch.ones(1, dtype=torch.double)
+        method.centers = [torch.full((n, 1), v, dtype=torch.double)
+                          for n, v in [(11, -1.), (12, -.5), (10, 1.7)]]
+        rows = torch.tensor([[1.], [.5]], dtype=torch.double)
+        features = method.get_meta_feature_allclass(rows)
+        self.assertTrue(features.isfinite().all())
+        # The two free slots go to finite neighbours, subject to class capacity.
+        counts = (features[:, :, 0, 32:] > 0).sum(-1)
+        self.assertEqual(counts.tolist(), [[10, 12, 10], [11, 11, 10]])
+        self.assertTrue((features[:, 0, 0, 31] > 3).all())
+
     def test_tabpfn_descending_tails_and_ties(self):
         from TALENT.model.lib.tabpfn_v2.tabpfn.utils import (
             _transform_borders_one, translate_probs_across_borders,
