@@ -19,7 +19,7 @@ from urllib.error import URLError
 import torch
 from torch import nn
 
-from TALENT.model.method_registry import offline_weights_only
+from TALENT.model.method_registry import download_from_hf_hub, offline_weights_only
 
 from .bar_distribution import FullSupportBarDistribution
 from .config import InferenceConfig
@@ -134,9 +134,7 @@ def _try_huggingface_downloads(
     try:
         if offline_weights_only():
             # local_dir bypasses the standard Hub cache in offline mode.
-            cached = hf_hub_download(
-                repo_id=source.repo_id, filename=filename, local_files_only=True, token=False,
-            )
+            cached = download_from_hf_hub(source.repo_id, filename)
             # Preserve the Hub snapshot and never expose a partial checkpoint.
             with TemporaryDirectory(dir=base_path.parent) as work:
                 staged = Path(work) / filename

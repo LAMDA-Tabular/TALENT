@@ -94,10 +94,18 @@ def download_from_hf_hub(
             "`huggingface_hub` is not installed to download it. Install it via "
             "`pip install huggingface_hub`, or place the checkpoint manually."
         ) from e
-    # Online, preserve the Hub client's environment and native login policy.
-    options = {"local_files_only": True, "token": False} if offline_weights_only() else {}
+    offline = offline_weights_only()
     if filename is not None:
-        return hf_hub_download(repo_id=repo_id, filename=filename, revision=revision, **options)
+        if offline:
+            # Even local_files_only downloads can build HTTP headers and fetch
+            # Hub client metadata if offline mode changed after import.
+            from huggingface_hub import try_to_load_from_cache
+            cached = try_to_load_from_cache(repo_id=repo_id, filename=filename, revision=revision)
+            if not isinstance(cached, (str, os.PathLike)):
+                raise FileNotFoundError("Checkpoint unavailable in the offline Hub cache")
+            return os.fspath(cached)
+        return hf_hub_download(repo_id=repo_id, filename=filename, revision=revision)
+    options = {"local_files_only": True, "token": False} if offline else {}
     return snapshot_download(repo_id=repo_id, revision=revision, **options)
 
 

@@ -37,10 +37,33 @@ class CheckpointAccessTest(unittest.TestCase):
                     hub.snapshot_download.assert_called_with(
                         repo_id="demo/weights", revision=None, local_files_only=True, token=False
                     )
-                    download_from_hf_hub("demo/weights", "file")
-                    hub.hf_hub_download.assert_called_with(
-                        repo_id="demo/weights", revision=None, filename="file", local_files_only=True, token=False
+                    hub.try_to_load_from_cache.return_value = "/cache/file"
+                    self.assertEqual(download_from_hf_hub("demo/weights", "file", revision="v1"), "/cache/file")
+                    hub.try_to_load_from_cache.assert_called_with(
+                        repo_id="demo/weights", revision="v1", filename="file"
                     )
+                    for missing in (None, object()):
+                        hub.try_to_load_from_cache.return_value = missing
+                        with self.assertRaises(FileNotFoundError):
+                            download_from_hf_hub("demo/weights", "file")
+                    self.assertEqual(hub.hf_hub_download.call_count, 1)
+
+    def test_tabicl_offline_after_import(self):
+        import os
+        from unittest.mock import Mock
+        from TALENT.model.lib.tabicl.classifier import TabICLClassifier
+
+        hub = Mock()
+        model = TabICLClassifier(allow_auto_download=True)
+        with patch.dict(sys.modules, {"huggingface_hub": hub}), patch.dict(os.environ, {"HF_HUB_OFFLINE": "1"}):
+            hub.try_to_load_from_cache.return_value = None
+            with self.assertRaises(FileNotFoundError):
+                model._load_model()
+            hub.try_to_load_from_cache.return_value = "/cache/model"
+            with patch("torch.load", side_effect=EOFError) as read, self.assertRaises(EOFError):
+                model._load_model()
+            read.assert_called_once_with(Path("/cache/model"), map_location="cpu", weights_only=True)
+            hub.hf_hub_download.assert_not_called()
 
     def test_tabpfn_v2_offline_hit_and_miss(self):
         import os
@@ -54,26 +77,27 @@ class CheckpointAccessTest(unittest.TestCase):
             target = Path(work) / "tabpfn-v2-classifier.ckpt"
             cfg = target.with_name("config.json")
             cfg.write_text("existing", encoding="utf-8")
-            hub.hf_hub_download.side_effect = FileNotFoundError("dummy-private-url")
+            hub.try_to_load_from_cache.side_effect = FileNotFoundError("dummy-private-url")
             failed = loading.download_model(target, version="v2", which="classifier")
             self.assertIsInstance(failed, list)
             self.assertNotIn("dummy-private-url", "".join(traceback.format_exception(failed[0])))
-            self.assertTrue(hub.hf_hub_download.call_args.kwargs["local_files_only"])
-            self.assertFalse(hub.hf_hub_download.call_args.kwargs["token"])
+            hub.try_to_load_from_cache.assert_called_once()
+            hub.hf_hub_download.assert_not_called()
             direct.assert_not_called()
             self.assertFalse(target.exists())
             cached = Path(work) / "hub" / target.name
             cached.parent.mkdir()
             cached.write_bytes(b"fixture")
-            hub.hf_hub_download.side_effect = None
-            hub.hf_hub_download.return_value = str(cached)
+            hub.try_to_load_from_cache.side_effect = None
+            hub.try_to_load_from_cache.return_value = str(cached)
             self.assertEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
-            self.assertNotIn("local_dir", hub.hf_hub_download.call_args.kwargs)
+            hub.hf_hub_download.assert_not_called()
             self.assertEqual(cached.read_bytes(), b"fixture")
             self.assertEqual(cfg.read_text(encoding="utf-8"), "existing")
             self.assertEqual(target.read_bytes(), b"fixture")
-            hub.hf_hub_download.reset_mock()
+            hub.try_to_load_from_cache.reset_mock()
             self.assertEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
+            hub.try_to_load_from_cache.assert_not_called()
             hub.hf_hub_download.assert_not_called()
             direct.assert_not_called()
 
