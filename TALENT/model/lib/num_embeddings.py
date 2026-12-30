@@ -56,6 +56,7 @@ def compute_bins(
     y: Optional[Tensor] = None,
     regression: Optional[bool] = None,
     verbose: bool = False,
+    preserve_tree_precision: bool = False,
 ) -> List[Tensor]:
     # Source: https://github.com/yandex-research/rtdl-num-embeddings/blob/main/package/rtdl_num_embeddings.py
     """Compute bin edges for `PiecewiseLinearEmbeddings`.
@@ -90,6 +91,9 @@ def compute_bins(
             (must be provided if ``tree`` is not None).
         verbose: if True and ``tree_kwargs`` is not None, than ``tqdm``
             (must be installed) will report the progress while fitting trees.
+        preserve_tree_precision: construct tree edges in the input dtype before
+            deduplication. The default keeps the original binning for existing
+            encoders that use the default floating-point dtype for this step.
     Returns:
         A list of bin edges for all features. For one feature:
 
@@ -118,10 +122,10 @@ def compute_bins(
         )
 
     if tree_kwargs is None:
-        if y is not None or regression is not None or verbose:
+        if y is not None or regression is not None or verbose or preserve_tree_precision:
             raise ValueError(
-                'If tree_kwargs is None, then y must be None, regression must be None'
-                ' and verbose must be False'
+                'If tree_kwargs is None, y and regression must be None,'
+                ' and verbose and preserve_tree_precision must be False'
             )
 
         # NOTE[DIFF]
@@ -187,6 +191,7 @@ def compute_bins(
             )
         X_numpy = X.cpu().numpy()
         y_numpy = y.cpu().numpy()
+        edge_dtype = X.dtype if preserve_tree_precision else None
         bins = []
         for column in tqdm_(X_numpy.T):
             feature_bin_edges = [float(column.min()), float(column.max())]
@@ -204,7 +209,9 @@ def compute_bins(
                 # https://scikit-learn.org/1.0/auto_examples/tree/plot_unveil_tree_structure.html#tree-structure
                 if tree.children_left[node_id] != tree.children_right[node_id]:
                     feature_bin_edges.append(float(tree.threshold[node_id]))
-            bins.append(torch.as_tensor(feature_bin_edges).unique())
+            # Rounding through the default float dtype can move the training
+            # minimum or merge distinct edges before deduplication.
+            bins.append(torch.as_tensor(feature_bin_edges, dtype=edge_dtype).unique())
         _check_bins(bins)
         return [x.to(device=X.device, dtype=X.dtype) for x in bins]
     
@@ -434,7 +441,7 @@ class UnaryEncoding(nn.Module):
 
     def forward(self, x: Tensor) -> Tensor:
         x = self.impl(x)
-        return x.flatten(-2) if self.impl._same_bin_count else x[:, self.impl.mask]
+        return x.flatten(-2) if self.impl._same_bin_count else x[..., self.impl.mask]
 
 class _JohnsonEncodingImpl(nn.Module):
     edges: Tensor
