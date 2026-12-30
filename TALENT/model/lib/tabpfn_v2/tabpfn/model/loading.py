@@ -105,7 +105,7 @@ def _try_huggingface_downloads(
     source: ModelSource,
     model_name: str | None = None,
 ) -> None:
-    """Try to download models and config using the HuggingFace Hub API."""
+    """Fetch the checkpoint, which already contains its inference config."""
     try:
         from huggingface_hub import hf_hub_download
     except ImportError as e:
@@ -142,21 +142,6 @@ def _try_huggingface_downloads(
         if offline:
             return
 
-        # Download config.json
-        try:
-            config_path = base_path.parent / "config.json"
-            config_local_path = hf_hub_download(
-                repo_id=source.repo_id,
-                filename="config.json",
-                local_dir=base_path.parent
-            )
-            if Path(config_local_path) != config_path:
-                Path(config_local_path).rename(config_path)
-            config_path.unlink()
-        except Exception as e:
-            logger.warning("Failed to download config.json (%s)", type(e).__name__)
-            # Continue even if config.json download fails
-
         logger.info(f"Successfully downloaded to {base_path}")
     except Exception as e:
         raise RuntimeError(f"Hub download failed ({type(e).__name__})") from None
@@ -167,7 +152,7 @@ def _try_direct_downloads(
     source: ModelSource,
     model_name: str | None = None,
 ) -> None:
-    """Try to download models and config using direct URLs."""
+    """Try to download the checkpoint using a direct URL."""
     if model_name:
         if model_name not in source.filenames:
             raise ValueError(
@@ -182,7 +167,6 @@ def _try_direct_downloads(
     model_url = (
         f"https://huggingface.co/{source.repo_id}/resolve/main/{filename}?download=true"
     )
-    config_url = f"https://huggingface.co/{source.repo_id}/resolve/main/config.json?download=true"
 
     # Create parent directory if it doesn't exist
     base_path.parent.mkdir(parents=True, exist_ok=True)
@@ -197,16 +181,6 @@ def _try_direct_downloads(
                     f"HTTP {response.status} when downloading from {model_url}",
                 )
             base_path.write_bytes(response.read())
-
-        # Try to download config.json
-        config_path = base_path.parent / "config.json"
-        try:
-            with urllib.request.urlopen(config_url) as response:  # noqa: S310
-                if response.status == 200:
-                    config_path.write_bytes(response.read())
-        except Exception:  # noqa: BLE001
-            logger.warning("Failed to download config.json!")
-            # Continue even if config.json download fails
 
         logger.info(f"Successfully downloaded to {base_path}")
     except Exception as e:
@@ -223,7 +197,7 @@ def download_model(
     """Download a TabPFN model, trying all available sources.
 
     Args:
-        to: The directory to download the model to.
+        to: The destination checkpoint path.
         version: The version of the model to download.
         which: The type of model to download.
         model_name: Optional specific model name to download.

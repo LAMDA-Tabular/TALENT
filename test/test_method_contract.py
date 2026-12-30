@@ -70,6 +70,35 @@ class CheckpointAccessTest(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"fixture")
             direct.assert_not_called()
 
+    def test_tabpfn_v2_online_download_preserves_sibling_config(self):
+        import os
+        from unittest.mock import Mock
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model import loading
+
+        def download(*, filename, local_dir, **kwargs):
+            path = Path(local_dir) / filename
+            path.write_bytes(b"fixture")
+            return str(path)
+
+        flags = {"HF_HUB_OFFLINE": "0", "TRANSFORMERS_OFFLINE": "0"}
+        for fallback in (False, True):
+            hub = Mock()
+            hub.hf_hub_download.side_effect = OSError() if fallback else download
+            with self.subTest(fallback=fallback), tempfile.TemporaryDirectory() as work, \
+                    patch.dict(sys.modules, {"huggingface_hub": hub}), patch.dict(os.environ, flags), \
+                    patch.object(loading.urllib.request, "urlopen") as urlopen:
+                response = urlopen.return_value.__enter__.return_value
+                response.status = 200
+                response.read.return_value = b"fixture"
+                target = Path(work) / "tabpfn-v2-regressor.ckpt"
+                cfg = target.with_name("config.json")
+                cfg.write_bytes(b"existing")
+                self.assertEqual(loading.download_model(target, version="v2", which="regressor"), "ok")
+                self.assertEqual(target.read_bytes(), b"fixture")
+                self.assertEqual(cfg.read_bytes(), b"existing")
+                self.assertEqual(hub.hf_hub_download.call_count, 1)
+                self.assertEqual(urlopen.call_count, int(fallback))
+
     def test_offline_misses_never_use_direct_weight_urls(self):
         import os
         from TALENT.model.lib.tabpfn.utils import load_model_workflow
