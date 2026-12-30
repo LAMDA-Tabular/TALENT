@@ -27,6 +27,25 @@ class BackendTests(unittest.TestCase):
         expected = normal.variance + (normal.mean + 2).square()
         torch.testing.assert_close(model.mean_of_square(right).reshape(()), expected.reshape(()))
 
+    def test_tabpfn_tail_quantiles_match_integrated_density(self):
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model.bar_distribution import FullSupportBarDistribution
+
+        law = FullSupportBarDistribution(torch.tensor([-2., 0., 2., 4.]))
+        logits = torch.tensor([[.1, .1, .8], [.8, .1, .1]]).log()
+        torch.testing.assert_close(law.cdf(logits, torch.tensor([-2., 4.])),
+                                   torch.tensor([[.05, .6], [.4, .95]]))
+        grid = torch.linspace(4., 28., 2049)
+        area = torch.trapezoid(law.pdf(logits[:1].expand(len(grid), -1), grid), grid)
+        torch.testing.assert_close(area, 1 - law.cdf(logits[0], grid[:1])[0])
+        torch.testing.assert_close(law.icdf(logits, .9)[0], torch.tensor(6.548981))
+        for q in (.001, .05, .15, .5, .85, .95, .999):
+            ys = law.icdf(logits, q)
+            torch.testing.assert_close(law.cdf(logits, ys[:, None]), torch.full((2, 1), q))
+        masked = torch.eye(3).log()
+        torch.testing.assert_close(law.icdf(masked, 0.), torch.tensor([-torch.inf, 0., 2.]))
+        torch.testing.assert_close(law.icdf(masked, 1.), torch.tensor([0., 2., torch.inf]))
+        torch.testing.assert_close(law.icdf(masked, .5), torch.tensor([-2., 1., 4.]))
+
     def test_tabpfn_zero_features_and_nondefault_device(self):
         from TALENT.model.lib.tabpfn_v2.tabpfn.model.encoders import VariableNumFeaturesEncoderStep
         from TALENT.model.lib.tabpfn_v2.tabpfn.model.memory import MemoryUsageEstimator

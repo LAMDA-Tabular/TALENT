@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from statistics import NormalDist
 from typing import TYPE_CHECKING, Any
 from typing_extensions import override
 
@@ -478,10 +479,61 @@ class FullSupportBarDistribution(BarDistribution):
         range_max: float,
         p: float = 0.5,
     ) -> torch.distributions.HalfNormal:
-        s = range_max / torch.distributions.HalfNormal(torch.tensor(1.0)).icdf(
-            torch.tensor(p),
-        )
+        s = range_max / NormalDist().inv_cdf((1 + p) / 2)
         return torch.distributions.HalfNormal(s)
+
+    def _inputs(self, logits: torch.Tensor):
+        dtype = torch.promote_types(torch.promote_types(logits.dtype, self.borders.dtype), torch.float32)
+        probs = logits.softmax(-1, dtype=dtype)
+        borders = self.borders.to(probs)
+        widths = borders.diff()
+        left = self.halfnormal_with_p_weight_before(widths[0])
+        right = self.halfnormal_with_p_weight_before(widths[-1])
+        return probs, borders, left, right
+
+    @override
+    def cdf(self, logits: torch.Tensor, ys: torch.Tensor) -> torch.Tensor:
+        """Use uniform interior bars and the same half-normal tails as forward."""
+        probs, borders, left, right = self._inputs(logits)
+        ys = ys.to(probs).expand(*probs.shape[:-1], -1).contiguous()
+        idx = (torch.searchsorted(borders, ys) - 1).clamp(0, self.num_bars - 1)
+        before = (probs.cumsum(-1) - probs).gather(-1, idx)
+        widths = borders.diff()[idx]
+        fraction = (ys - borders[idx]) / widths.masked_fill(widths == 0, 1)
+        middle = before + probs.gather(-1, idx) * fraction.clamp(0, 1)
+        # erfc avoids subtracting nearly equal numbers in the far left tail.
+        lower = probs[..., :1] * torch.erfc((borders[1] - ys).clamp_min(0) / (2**0.5 * left.scale))
+        upper = 1 - probs[..., -1:] * torch.erfc((ys - borders[-2]).clamp_min(0) / (2**0.5 * right.scale))
+        result = torch.where(ys <= borders[1], lower, torch.where(ys >= borders[-2], upper, middle))
+        return result.clamp(0, 1)
+
+    @override
+    def icdf(self, logits: torch.Tensor, left_prob: float) -> torch.Tensor:
+        """Invert the two tails using the normal quantile of half the tail probability."""
+        if not 0 <= left_prob <= 1:
+            raise ValueError("left_prob must be in [0, 1]")
+        probs, borders, left, right = self._inputs(logits)
+        cumsum = probs.cumsum(-1)
+        q = probs.new_full((*probs.shape[:-1], 1), left_prob)
+        idx = torch.searchsorted(cumsum, q).clamp_max(self.num_bars - 1)
+        # Skip zero-mass bars at finite support endpoints.
+        if left_prob == 0:
+            idx = (probs > 0).int().argmax(-1, keepdim=True)
+        elif left_prob == 1:
+            idx = self.num_bars - 1 - (probs.flip(-1) > 0).int().argmax(-1, keepdim=True)
+        mass = probs.gather(-1, idx)
+        before = (cumsum - probs).gather(-1, idx)
+        fraction = ((q - before) / mass.masked_fill(mass == 0, 1)).clamp(0, 1)
+        middle = borders[idx] + borders.diff()[idx] * fraction
+
+        def tail_quantile(prob, weight, scale):
+            ratio = prob / weight.masked_fill(weight == 0, 1)
+            return -scale * torch.special.ndtri(ratio.clamp_max(1) * 0.5)
+
+        lower = borders[1] - tail_quantile(left_prob, probs[..., :1], left.scale)
+        upper = borders[-2] + tail_quantile(1 - left_prob, probs[..., -1:], right.scale)
+        result = torch.where(idx == 0, lower, torch.where(idx == self.num_bars - 1, upper, middle))
+        return result.squeeze(-1)
 
     @override
     def forward(
