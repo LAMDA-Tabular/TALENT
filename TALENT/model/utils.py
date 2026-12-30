@@ -657,6 +657,8 @@ def show_results(args, info, metric_name, loss_list, results_list, time_list):
 
 
 def validate_hpo_budget(args):
+    if not isinstance(getattr(args, "require_complete_trials", False), bool):
+        raise ValueError("require_complete_trials must be a boolean")
     budget = args.n_trials
     if isinstance(budget, bool) or not isinstance(budget, Integral) or budget < 1:
         raise ValueError("n_trials must be a positive integer")
@@ -667,6 +669,21 @@ def validate_hpo_budget(args):
     ):
         raise ValueError("hpo_timeout must be a finite positive number of seconds")
     return timeout
+
+
+def completed_trials(study, args):
+    """Enforce an optional full budget before accepting a study's best configuration."""
+    from optuna.trial import TrialState
+
+    complete = study.get_trials(deepcopy=False, states=(TrialState.COMPLETE,))
+    if getattr(args, "require_complete_trials", False):
+        count = sum(t.value is not None and isfinite(t.value) for t in complete)
+        if count != args.n_trials or count != len(complete):
+            raise RuntimeError(
+                f"{args.model_type}: {count} of {args.n_trials} required trials produced finite scores. "
+                "Check trial errors and the search time limit before retrying."
+            )
+    return complete
 
 
 def _prepare_tuning_config(config, space):
@@ -942,7 +959,9 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
         return score
 
     benchmark_search = persist or score_candidate is not None or isinstance(tune_metric, Scorer)
-    if not benchmark_search and osp.exists(tuned_config_path) and args.retune == False:
+    # A cached best configuration alone cannot certify the number of successful trials.
+    reuse_config = not benchmark_search and not getattr(args, "require_complete_trials", False)
+    if reuse_config and osp.exists(tuned_config_path) and not args.retune:
         with open(tuned_config_path, 'rb') as fp:
             args.config = json.load(fp)
     else:
@@ -976,7 +995,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
             n_trials=args.n_trials, timeout=timeout, catch=(Exception,),
             show_progress_bar=True,
         )
-        if not study.get_trials(deepcopy=False, states=(optuna.trial.TrialState.COMPLETE,)):
+        if not completed_trials(study, args):
             raise RuntimeError(f"No Optuna trial completed successfully for {args.model_type}")
         print('Best Hyper-Parameters')
         args.config = study.best_trial.user_attrs["config"]

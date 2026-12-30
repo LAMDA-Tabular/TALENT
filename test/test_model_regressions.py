@@ -215,7 +215,7 @@ class DistributionTests(unittest.TestCase):
 
 
 class ModelTests(unittest.TestCase):
-    def test_excelformer_float_regression_feature_mix(self):
+    def test_excelformer_float_regression_mixing(self):
         import TALENT
         from TALENT.model.methods.excelformer import ExcelFormerMethod
 
@@ -227,12 +227,41 @@ class ModelTests(unittest.TestCase):
             args = TALENT.build_args("excelformer", device="cpu", seed=0, max_epoch=1,
                                      batch_size=16, save_path=path, tune=False)
             args.use_float = True
-            args.config["training"]["mix_type"] = "feat_mix"
             args.config["model"].update(n_layers=1, n_heads=2, d_token=8)
-            method = ExcelFormerMethod(args, True)
-            method.fit((x, None, y), info)
-            self.assertEqual(method.mi_scores.dtype, torch.float32)
-            self.assertTrue(np.isfinite(method.trlog["train_loss"][-1]))
+            for mode in ("feat_mix", "hidden_mix"):
+                with self.subTest(mode=mode):
+                    args.config["training"]["mix_type"] = mode
+                    method = ExcelFormerMethod(args, True)
+                    method.fit((x, None, y), info)
+                    self.assertEqual(method.mi_scores.dtype, torch.float32)
+                    self.assertTrue(np.isfinite(method.trlog["train_loss"][-1]))
+
+    def test_ptarl_zero_hidden_and_topic_vectors_have_finite_gradients(self):
+        from TALENT.model.lib.ptarl.utils import run_one_epoch
+
+        class ZeroVectors(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.topic = torch.nn.Parameter(torch.zeros(2, 3))
+                self.hidden = torch.nn.Parameter(torch.zeros(4, 3))
+
+            def forward(self, x, categories):
+                return self.hidden[:, :1], x, self.hidden, None
+
+        x, y = torch.full((4, 2), 0.5), torch.arange(4.0)
+        data = torch.utils.data.TensorDataset(x, y)
+        data.X_num, data.X_cat = x, None
+        model = ZeroVectors()
+        loss = run_one_epoch(
+            model, torch.utils.data.DataLoader(data, batch_size=4),
+            torch.nn.functional.mse_loss, "ptarl_ot", {}, regularize=True,
+            ot_weight=0.25, diversity_weight=0.25, r_weight=0.25, diversity=False,
+            optimizer=torch.optim.SGD(model.parameters(), lr=0.01),
+        )
+        self.assertTrue(np.isfinite(loss))
+        for param in model.parameters():
+            self.assertTrue(torch.isfinite(param.grad).all())
+            self.assertTrue(torch.isfinite(param).all())
 
     def test_grande_roundtrip_restores_estimator_features(self):
         from TALENT.model.models.grande import GRANDE

@@ -125,6 +125,79 @@ class PublicRunTests(unittest.TestCase):
             self.assertEqual(len(seen), 7)
         self.assertEqual(options, {"model": {"C": 99., "class_weight": "balanced"}})
 
+    def test_strict_tuning_rejects_partial_search_and_unverified_cache(self):
+        from TALENT.model.classical_methods.logreg import LogRegMethod
+
+        options = dict(tune=True, device="cpu", n_trials=2, seed_num=1, save_path=self.path)
+        fit = LogRegMethod.fit
+        attempts = []
+
+        def fail_first(method, *args, **kwargs):
+            attempts.append(True)
+            if len(attempts) == 1:
+                raise ValueError("unusable candidate")
+            return fit(method, *args, **kwargs)
+
+        with patch.object(LogRegMethod, "fit", fail_first):
+            # The default accepts the one usable configuration and caches it.
+            TALENT.run("LogReg", self.train, self.test, self.info, **options)
+            self.assertEqual(len(attempts), 3)
+            attempts.clear()
+            with self.assertRaisesRegex(RuntimeError, "1 of 2"):
+                TALENT.run("LogReg", self.train, self.test, self.info,
+                           require_complete_trials=True, **options)
+            self.assertEqual(len(attempts), 2)  # No refit on a partial search.
+            TALENT.run("LogReg", self.train, self.test, self.info,
+                       require_complete_trials=True, **options)
+            self.assertEqual(len(attempts), 5)
+
+    def test_strict_tuning_rejects_nonfinite_scores_and_early_stops(self):
+        from TALENT.benchmark.study import optimize_candidates
+
+        args = TALENT.build_args("LogReg", device="cpu", save_path=self.path,
+                                 n_trials=2, require_complete_trials=True)
+
+        def evaluate(trial, trial_args, config):
+            if trial.number == 0:
+                return float("inf")
+            return 1.0
+
+        def stop_early(trial, trial_args, config):
+            trial.study.stop()
+            return 1.0
+
+        for score in (evaluate, stop_early):
+            with self.subTest(score=score.__name__), self.assertRaisesRegex(RuntimeError, "1 of 2"):
+                optimize_candidates(args, self.info, self.train, "maximize",
+                                    lambda trial: {}, score, False, None)
+        args.require_complete_trials = "False"
+        with self.assertRaisesRegex(ValueError, "require_complete_trials"):
+            optimize_candidates(args, self.info, self.train, "maximize",
+                                lambda trial: {}, evaluate, False, None)
+
+    def test_strict_tuning_resumes_only_the_missing_successes(self):
+        from TALENT.benchmark.study import optimize_candidates
+
+        args = TALENT.build_args("LogReg", device="cpu", save_path=self.path,
+                                 n_trials=2, require_complete_trials=True)
+        seen = []
+
+        def evaluate(trial, trial_args, config):
+            seen.append(trial.number)
+            if trial.number == 0:
+                raise ValueError("invalid candidate")
+            return float(trial.number)
+
+        def search():
+            return optimize_candidates(args, self.info, self.train, "maximize",
+                                       lambda trial: {"index": trial.number}, evaluate, True, {})
+
+        with self.assertRaisesRegex(RuntimeError, "1 of 2"):
+            search()
+        self.assertEqual(search(), {"index": 2})
+        self.assertEqual(search(), {"index": 2})
+        self.assertEqual(seen, [0, 1, 2])
+
     def test_logreg_retuning_replaces_the_previous_penalty(self):
         from TALENT.model.classical_methods.logreg import LogRegMethod
 

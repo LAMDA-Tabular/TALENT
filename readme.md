@@ -459,7 +459,9 @@ One process owns each resume directory at a time. TALENT checks input contents, 
 
 Use `hpo_timeout=300` in Python or `--hpo_timeout 300` on the CLI to limit each Optuna search to five minutes. TALENT stops starting new trials at the trial or time limit. Running trials can finish after the budget. Final fitting is outside that budget. Persistent CV subtracts the recorded duration of previous finished trials from the allowance.
 
-Completed trials and recorded candidate failures count toward `n_trials`. An abandoned trial is replaced. Future TPE proposals can differ from an uninterrupted search. Recovered fold time includes the recorded duration of earlier completed trials and fits. The CV result’s `hpo_time` sums the searches for every outer fold and its inner threshold fits. Restoring a completed fold preserves its recorded HPO time. Partial work in a killed trial has no reliable duration. With `measure=True`, `tuning_seconds` records the current tuning call and `recovered_trial_seconds` records prior trial time.
+By default, completed trials and recorded failures count toward `n_trials`. Set `require_complete_trials=True` in Python to require `n_trials` finite validation scores before refitting. This skips cached configurations without a trial history. A failed trial or early timeout raises an error at the end of the search. After correcting the cause, you can resume a persistent search to run the missing trials within the remaining time budget.
+
+When you resume a study, TALENT replaces abandoned trials. Future TPE proposals can differ from an uninterrupted search. Recovered fold time includes the recorded duration of earlier completed trials and fits. The CV result’s `hpo_time` sums the searches for every outer fold and its inner threshold fits. Restoring a completed fold preserves its recorded HPO time. Partial work in a killed trial has no reliable duration. With `measure=True`, `tuning_seconds` records the current tuning call and `recovered_trial_seconds` records prior trial time.
 
 #### Selecting a foundation model release
 
