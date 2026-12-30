@@ -15,6 +15,13 @@ import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 
 
+def _query_sampler(dataset, world_size, rank):
+    # When there are fewer queries than ranks, give each rank one query.
+    # The extra rows are appended in rank order and removed after gathering.
+    sampler = DistributedSampler if len(dataset) < world_size else NonPaddingDistributedSampler
+    return sampler(dataset, num_replicas=world_size, rank=rank, shuffle=False)
+
+
 def setup():
 
     if dist.is_initialized():
@@ -89,7 +96,7 @@ class InferenceResultWithRetrieval:
             self.retrieval_len = retrieval_len
         if dataset is None:
             dataset = self._prepare_data(X_train, y_train, X_test, attention_score, self.retrieval_len)
-        sampler = NonPaddingDistributedSampler(dataset, num_replicas=self.world_size, rank=self.rank, shuffle=False)
+        sampler = _query_sampler(dataset, self.world_size, self.rank)
         outputs = []
         dataloader = DataLoader(dataset,
                                 batch_size=16,
@@ -120,12 +127,11 @@ class InferenceResultWithRetrieval:
                         relabel = RelabelRetrievalY(y_)
                         y_ = relabel.transform_y()
                     output=model(x=x_, y=y_.squeeze(-1), eval_pos=y_.shape[1], task_type=task_type)
-                    if len(output.shape) == 3:
-                        output = output.view(-1, output.shape[-1])
-                    if task_type == "cls":
-                        output = output.cpu().numpy()
-                        output = relabel.inverse_transform_y(output)
-                        output = torch.tensor(output, dtype=torch.float32, device=model.device)
+                if output.ndim == 3:
+                    output = output.squeeze(1)  # One query per retrieved context.
+                if self.sample_selection_type == "AM" and task_type == "cls":
+                    output = relabel.inverse_transform_y(output.float().cpu().numpy())
+                    output = torch.from_numpy(output)
 
             outputs.append(output.cpu())
             del output
@@ -143,10 +149,10 @@ class InferenceResultWithRetrieval:
         del local_result_cpu
         outputs = torch.cat(outputs, dim=0).to(torch.float32)
         gathered_indice = torch.cat(gathered_indice, dim=0)
-        outputs = swap_rows_back(outputs, gathered_indice)
+        outputs = swap_rows_back(outputs[:len(dataset)], gathered_indice[:len(dataset)])
         gc.collect()
         torch.cuda.empty_cache()
-        return outputs.squeeze(0)
+        return outputs
 
 
 class InferenceAttentionMap:
@@ -193,7 +199,7 @@ class InferenceAttentionMap:
             X_test = torch.from_numpy(X_test).float()
         dataset = self._prepare_data(X_train, y_train, X_test)
 
-        sampler = NonPaddingDistributedSampler(dataset, num_replicas=self.world_size, rank=self.rank, shuffle=False)
+        sampler = _query_sampler(dataset, self.world_size, self.rank)
         dataloader = DataLoader(dataset,
                                 batch_size=16,
                                 shuffle=False,
@@ -202,8 +208,6 @@ class InferenceAttentionMap:
                                 )
         local_feature_attention = []
         local_sample_attention = []
-        feature_attention=None
-        sample_attention=None
         indice=[]
         for batch_idx, data in enumerate(dataloader):
             X_test=data["X_test"]
@@ -222,6 +226,7 @@ class InferenceAttentionMap:
             del output, sample_attention, feature_attention,X_test
             gc.collect()
             torch.cuda.empty_cache()
+        feature_attention = sample_attention = None
         indice=torch.cat(indice,dim=0)
         if self.calculate_feature_attention:
             feature_attentions = torch.cat(local_feature_attention,dim=0)# shape[len_Dtest, feature_num//feature_per_group, feature_num//feature_per_group,]
@@ -233,7 +238,7 @@ class InferenceAttentionMap:
             dist.all_gather_object(gathered_indice, local_indice_cpu)
             feature_attention = torch.cat(gathered_feature, dim=0)
             gathered_indice=torch.cat(gathered_indice, dim=0)
-            feature_attention=swap_rows_back(feature_attention, gathered_indice)
+            feature_attention = swap_rows_back(feature_attention[:len(dataset)], gathered_indice[:len(dataset)])
             del gathered_feature
         if self.calculate_sample_attention:
             sample_attentions = torch.cat(local_sample_attention,dim=0)
@@ -245,12 +250,13 @@ class InferenceAttentionMap:
             dist.all_gather_object(gathered_indice, local_indice_cpu)
             sample_attention = torch.cat(gathered_sample, dim=0)
             gathered_indice = torch.cat(gathered_indice, dim=0)
-            sample_attention = swap_rows_back(sample_attention, gathered_indice)
+            sample_attention = swap_rows_back(sample_attention[:len(dataset)], gathered_indice[:len(dataset)])
+            sample_attention = sample_attention.permute(1, 0, 2)
             del gathered_sample
 
 
         dist.barrier()
-        del sample_attentions,feature_attentions,model
+        del model
         gc.collect()
         torch.cuda.empty_cache()
-        return feature_attention, sample_attention.permute(1,0,2)
+        return feature_attention, sample_attention

@@ -5,14 +5,15 @@ from sklearn.preprocessing import LabelEncoder
 
 class RelabelRetrievalY:
     def __init__(self, y_train: torch.Tensor):
-        self.y_train = y_train.cpu().numpy()
+        self.device = y_train.device
+        self.y_train = y_train.cpu().numpy().copy()
         self.label_encoders = [LabelEncoder() for i in range(y_train.shape[0])]
 
     def transform_y(self, ):
         for i in range(self.y_train.shape[0]):
             self.y_train[i] = np.expand_dims(self.label_encoders[i].fit_transform(self.y_train[i].ravel()), axis=1)
         self.label_y = self.y_train.copy().astype(np.int32)
-        self.y_train = torch.tensor(self.y_train, dtype=torch.float32, device=torch.device('cuda'))
+        self.y_train = torch.tensor(self.y_train, dtype=torch.float32, device=self.device)
         return self.y_train
 
     def inverse_transform_y(self, X: np.ndarray) -> np.ndarray:

@@ -71,6 +71,53 @@ class BackendTests(unittest.TestCase):
         props.assert_called_once_with(device)
         allocated.assert_called_once_with(device)
 
+    def test_limix_retrieval_order_preserves_preprocessing_seeds(self):
+        from TALENT.model.lib.limix.inference.predictor import LimiXPredictor, InferenceAttentionMap, SubSampleData
+
+        predictor = LimiXPredictor.__new__(LimiXPredictor)
+        predictor.preprocess_num = 4
+        predictor.seeds = list(range(8))
+        retrieval = [Mock(spec=InferenceAttentionMap), SubSampleData()]
+        transforms = [object() for _ in range(4)]
+        for pipe in (transforms, retrieval + transforms, transforms + retrieval):
+            steps = list(predictor._steps_with_seeds(1, pipe))
+            self.assertEqual([seed for _, seed in steps if seed is not None], [4, 5, 6, 7])
+
+    def test_limix_mixed_retrieval_keeps_query_and_feature_axes(self):
+        from TALENT.model.lib.limix.inference import inference_method as im
+        from TALENT.model.lib.limix.inference.preprocess import SubSampleData
+
+        x = torch.arange(8.).reshape(-1, 1)
+        y = torch.arange(8.) % 2
+        for n in (1, 2):
+            feature = torch.arange(n * 4.).reshape(n, 2, 2)
+            sample = torch.arange(2 * n * 8.).reshape(2, n, 8)
+            step = SubSampleData("sample", "mixed")
+            step.fit(x, y, feature, sample, subsample_ratio=.5)
+            expected = torch.einsum("qf,fqt->qt", feature[:, -1], sample) / 2
+            torch.testing.assert_close(step.attention_score, expected)
+
+        def forward(x, y, eval_pos, task_type):
+            self.assertEqual(x.shape, (1, eval_pos + 1, 1))
+            self.assertEqual(y.shape, (1, eval_pos))
+            return torch.ones(1, 1, 2 if task_type == "cls" else 1)
+
+        model = Mock(device="cpu", side_effect=forward)
+        model.cuda.return_value = model
+        for world_size in (1, 2):
+            def gather(slots, value):
+                slots[:] = [value] * world_size
+
+            with patch.object(im, "setup", return_value=(0, world_size)), patch.object(im, "DDP", return_value=model), \
+                    patch.object(im.dist, "all_gather_object", side_effect=gather):
+                for mode in ("AM", "DDP"):
+                    runner = im.InferenceResultWithRetrieval(model, mode)
+                    for task, width in (("cls", 2), ("reg", 1)):
+                        out = runner.inference(x, y, x[:1], attention_score=expected[:1],
+                                               retrieval_len=4, task_type=task)
+                        self.assertEqual(out.shape, (1, width))
+                        self.assertTrue(torch.isfinite(out).all())
+
     def test_limix_never_supplies_query_targets_and_keeps_caller_labels(self):
         from TALENT.model.lib.limix.model.transformer import FeaturesTransformer
 

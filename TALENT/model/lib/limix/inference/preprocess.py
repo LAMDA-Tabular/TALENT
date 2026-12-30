@@ -557,9 +557,8 @@ class SubSampleData():
             self.subsample_num = subsample_ratio
         if self.subsample_type == "sample":
             if self.use_type == "mixed":
-                y_feature_attention_score = feature_attention_score[:, -1, :].squeeze().permute(1, 0).unsqueeze(
-                    2).repeat(1, 1,
-                              sample_attention_score.shape[2])  # shape [features,test_sample_lens,train_sample_lens]
+                # Broadcast [features, queries, 1] over training rows.
+                y_feature_attention_score = feature_attention_score[:, -1, :].transpose(0, 1).unsqueeze(-1)
 
                 self.attention_score = torch.mean(sample_attention_score * y_feature_attention_score,
                                                   dim=0)  # shape [test_sample_lens,train_sample_lens]
@@ -568,7 +567,7 @@ class SubSampleData():
             self.X_train = x
             self.y_train = y
         else:
-            y_feature_attention_score = torch.mean(feature_attention_score[:, -1, :].squeeze(),dim=0)  # shape [test_sample_lens,features]
+            y_feature_attention_score = feature_attention_score[:, -1, :].mean(dim=0)
             if subsample_idx is None:
                 self.subsample_idx = np.argsort(y_feature_attention_score)[-min(self.subsample_num, x.shape[0]):]
             else:
