@@ -62,12 +62,19 @@ class CheckpointAccessTest(unittest.TestCase):
             self.assertFalse(hub.hf_hub_download.call_args.kwargs["token"])
             direct.assert_not_called()
             self.assertFalse(target.exists())
-            target.write_bytes(b"fixture")
+            cached = Path(work) / "hub" / target.name
+            cached.parent.mkdir()
+            cached.write_bytes(b"fixture")
             hub.hf_hub_download.side_effect = None
-            hub.hf_hub_download.return_value = str(target)
+            hub.hf_hub_download.return_value = str(cached)
             self.assertEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
+            self.assertNotIn("local_dir", hub.hf_hub_download.call_args.kwargs)
+            self.assertEqual(cached.read_bytes(), b"fixture")
             self.assertEqual(cfg.read_text(encoding="utf-8"), "existing")
             self.assertEqual(target.read_bytes(), b"fixture")
+            hub.hf_hub_download.reset_mock()
+            self.assertEqual(loading.download_model(target, version="v2", which="classifier"), "ok")
+            hub.hf_hub_download.assert_not_called()
             direct.assert_not_called()
 
     def test_tabpfn_v2_online_download_preserves_sibling_config(self):

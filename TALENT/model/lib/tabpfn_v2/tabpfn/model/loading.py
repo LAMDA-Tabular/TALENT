@@ -11,6 +11,8 @@ import warnings
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
 from typing import Literal
 from urllib.error import URLError
 
@@ -130,17 +132,25 @@ def _try_huggingface_downloads(
     base_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        offline = offline_weights_only()
+        if offline_weights_only():
+            # local_dir bypasses the standard Hub cache in offline mode.
+            cached = hf_hub_download(
+                repo_id=source.repo_id, filename=filename, local_files_only=True, token=False,
+            )
+            # Preserve the Hub snapshot and never expose a partial checkpoint.
+            with TemporaryDirectory(dir=base_path.parent) as work:
+                staged = Path(work) / filename
+                copyfile(cached, staged)
+                staged.replace(base_path)
+            return
+
         local_path = hf_hub_download(
             repo_id=source.repo_id,
             filename=filename,
             local_dir=base_path.parent,
-            **({"local_files_only": True, "token": False} if offline else {}),
         )
         if Path(local_path) != base_path:
             Path(local_path).rename(base_path)
-        if offline:
-            return
 
         logger.info(f"Successfully downloaded to {base_path}")
     except Exception as e:
@@ -212,6 +222,9 @@ def download_model(
         model_source = _get_model_source(ModelVersion(version), ModelType(which))
     except ValueError as e:
         return [e]
+
+    if offline_weights_only() and to.is_file() and (not model_name or model_name in model_source.filenames):
+        return "ok"
 
     try:
         _try_huggingface_downloads(to, model_source, model_name)
