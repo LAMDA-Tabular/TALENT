@@ -1,0 +1,10 @@
+{
+    "HistGradientBoosting": {
+        "model": {
+            "max_iter": 2000,
+            "early_stopping": true,
+            "n_iter_no_change": 50
+        },
+        "fit": {}
+    }
+}

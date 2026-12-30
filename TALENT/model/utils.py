@@ -766,6 +766,25 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     supplied = {}
     if getattr(args, "_config_supplied", False):
         supplied = _prepare_tuning_config(args.config, search_space)
+    if args.model_type == "iltm" and supplied:
+        from TALENT.model.methods.iltm import iLTMMethod
+
+        fixed_model = supplied.setdefault("model", {})
+        general = supplied.get("general") or {}
+        if "n_estimators" in general:
+            # Match resolve_n_estimators and never sample an overridden value.
+            search_space["model"].pop("n_ensemble", None)
+            fixed_model["n_ensemble"] = general["n_estimators"]
+        local = iLTMMethod.local_checkpoint(general, fixed_model)
+        recipe = iLTMMethod.explicit_mix(fixed_model)
+        if local is not None or recipe is not None:
+            for key in ("checkpoint", "checkpoint_mix"):
+                fixed_model.pop(key, None)
+                search_space["model"].pop(key, None)
+            if local is not None:
+                supplied["general"] = {**general, "model_path": local}
+            else:
+                fixed_model["checkpoint_mix"] = recipe
     if supplied and tuned_config_path is not None:
         from joblib import hash as hash_config
         key = hash_config((supplied, search_space))
@@ -773,7 +792,17 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
 
     def sample_config(trial):
         config = {}
-        merge_sampled_parameters(config, sample_parameters(trial, search_space, supplied))
+        trial_space = search_space
+        if args.model_type == "iltm" and "checkpoint_mix" in search_space["model"]:
+            # A mixed recipe selects all its own checkpoints. Keep the full
+            # search space for merging fixed options and for cache identity.
+            model_space = search_space["model"].copy()
+            mix = sample_parameters(trial, {"checkpoint_mix": model_space.pop("checkpoint_mix")}, supplied)
+            if mix["checkpoint_mix"] is not None:
+                model_space.pop("checkpoint", None)
+            config["model"] = mix
+            trial_space = {**search_space, "model": model_space}
+        merge_sampled_parameters(config, sample_parameters(trial, trial_space, supplied))
         config[encoding_section].setdefault("n_bins", getattr(args, "n_bins", 2))
         requested = getattr(args, 'device', None)
         if requested is None and getattr(args, 'gpu', None) in ('cpu', ''):

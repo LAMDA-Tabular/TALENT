@@ -1,0 +1,9 @@
+{
+    "ElasticNet": {
+        "model": {
+            "alpha": 0.001,
+            "max_iter": 5000
+        },
+        "fit": {}
+    }
+}

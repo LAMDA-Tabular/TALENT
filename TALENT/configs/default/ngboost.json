@@ -1,0 +1,10 @@
+{
+    "ngboost": {
+        "model": {
+            "n_estimators": 2000,
+            "learning_rate": 0.01,
+            "early_stopping_rounds": 50
+        },
+        "fit": {}
+    }
+}

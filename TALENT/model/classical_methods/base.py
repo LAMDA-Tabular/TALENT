@@ -1,4 +1,7 @@
 import abc
+import pickle
+from pathlib import Path
+
 import numpy as np
 import sklearn.metrics as skm
 from sklearn.preprocessing import label_binarize
@@ -8,7 +11,6 @@ from TALENT.model.utils import (
     get_device,
     check_softmax
 )
-# from sklearn.externals import joblib
 from TALENT.model.lib.data import (
     Dataset,
     data_nan_process,
@@ -30,12 +32,14 @@ class classical_methods(object, metaclass=abc.ABCMeta):
         assert args.cat_policy != 'indices'
 
     def data_format(self, is_train = True, N = None, C = None, y = None):
+        # Single-matrix estimators need TabR's separate one-hot block in N.
+        cat_policy = 'ohe' if self.args.cat_policy == 'tabr_ohe' else self.args.cat_policy
         if is_train:
             self.N, self.C, self.num_new_value, self.imputer, self.cat_new_value = data_nan_process(self.N, self.C, self.args.num_nan_policy, self.args.cat_nan_policy)
             self.y, self.y_info, self.label_encoder = data_label_process(self.y, self.is_regression)
             self.n_bins = self.args.config['fit']['n_bins']
             self.N,self.num_encoder = num_enc_process(self.N,num_policy = self.args.num_policy, n_bins = self.n_bins,y_train=self.y['train'],is_regression=self.is_regression)
-            self.N, self.C, self.ord_encoder, self.mode_values, self.cat_encoder = data_enc_process(self.N, self.C, self.args.cat_policy, self.y['train'])
+            self.N, self.C, self.ord_encoder, self.mode_values, self.cat_encoder = data_enc_process(self.N, self.C, cat_policy, self.y['train'])
             self.N, self.normalizer = data_norm_process(self.N, self.args.normalization, self.args.seed)
             
             if self.is_regression:
@@ -49,7 +53,7 @@ class classical_methods(object, metaclass=abc.ABCMeta):
             N_test, C_test, _, _, _ = data_nan_process(N, C, self.args.num_nan_policy, self.args.cat_nan_policy, self.num_new_value, self.imputer, self.cat_new_value)
             y_test, _, _ = data_label_process(y, self.is_regression, self.y_info, self.label_encoder)
             N_test,_ = num_enc_process(N_test,num_policy=self.args.num_policy,n_bins = self.n_bins,y_train=None,encoder = self.num_encoder)
-            N_test, C_test, _, _, _ = data_enc_process(N_test, C_test, self.args.cat_policy, None, self.ord_encoder, self.mode_values, self.cat_encoder)
+            N_test, C_test, _, _, _ = data_enc_process(N_test, C_test, cat_policy, None, self.ord_encoder, self.mode_values, self.cat_encoder)
             N_test, _ = data_norm_process(N_test, self.args.normalization, self.args.seed, self.normalizer)
             if N_test is not None and C_test is not None:
                 self.N_test,self.C_test = N_test['test'],C_test['test']
@@ -59,6 +63,31 @@ class classical_methods(object, metaclass=abc.ABCMeta):
                 self.N_test,self.C_test = N_test['test'],None
             self.y_test = y_test['test']
             
+    def _checkpoint_path(self):
+        task = "regression" if self.is_regression else "classification"
+        return Path(self.args.save_path) / type(self).__name__ / task / f"best-val-{self.args.seed}.pkl"
+
+    def _save_model(self):
+        from TALENT.benchmark.checkpoint import atomic_file
+
+        path = self._checkpoint_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with atomic_file(path) as stream:
+            pickle.dump(self.model, stream)
+
+    def _restore_model(self):
+        """Restore only on explicit train=False calls using a trusted save directory."""
+        path = self._checkpoint_path()
+        legacy = ("knn", "RandomForest", "xgboost", "lightgbm")
+        if not path.exists() and getattr(self.args, "model_type", None) in legacy:
+            # Backward compatibility for checkpoints written before method isolation.
+            path = Path(self.args.save_path) / path.name
+        with path.open("rb") as stream:
+            restored = pickle.load(stream)
+        if type(restored) is not type(self.model):
+            raise ValueError(f"Unexpected estimator type in {path}")
+        self.model = restored
+
     def construct_model(self, model_config = None):
         raise NotImplementedError
 

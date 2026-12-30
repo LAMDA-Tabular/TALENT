@@ -1,0 +1,10 @@
+{
+    "tabswift": {
+        "model": {},
+        "training": {},
+        "general": {
+            "n_estimators": 16,
+            "feature_reduction": "balanced"
+        }
+    }
+}

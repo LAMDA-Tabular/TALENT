@@ -53,6 +53,9 @@ For pre-trained foundation models with a scikit-learn style estimator
   when loading them fails). Weights should download automatically; use
   `download_from_hf_hub` in `TALENT/model/method_registry.py` for Hugging Face
   checkpoints that are not bundled.
+- A model that is fine-tuned on each dataset can support HPO. Set `supports_tuning = True`
+  on the class, store the validation objective in `self.trlog['best_res']` and leave out
+  `supports_hpo=False` (see `TALENT/model/methods/iltm.py`).
 - Read the ensemble size from `config['general']['n_estimators']`
   (`resolve_n_estimators` in `foundation_base.py`), so the option has the
   same name for every foundation model.

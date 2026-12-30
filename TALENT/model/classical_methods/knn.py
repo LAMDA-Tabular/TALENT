@@ -1,7 +1,5 @@
 from TALENT.model.classical_methods.base import classical_methods
 from copy import deepcopy
-import os.path as ops
-import pickle
 import time
 from sklearn.metrics import accuracy_score, mean_squared_error
 
@@ -21,21 +19,18 @@ class KnnMethod(classical_methods):
 
     def fit(self, data, info, train=True, config=None):
         super().fit(data, info, train, config)
-        # if not train, skip the training process. such as load the checkpoint and directly predict the results
         if not train:
+            self._restore_model()
             return
         tic = time.time()
         self.model.fit(self.N['train'], self.y['train'])
         self._record_best_res(self.N['val'])
         time_cost = time.time() - tic
-        with open(ops.join(self.args.save_path , 'best-val-{}.pkl'.format(self.args.seed)), 'wb') as f:
-            pickle.dump(self.model, f)
+        self._save_model()
         return time_cost
 
     def predict(self, data, info, model_name):
         N, C, y = data
-        with open(ops.join(self.args.save_path , 'best-val-{}.pkl'.format(self.args.seed)), 'rb') as f:
-            self.model = pickle.load(f)
         self.data_format(False, N, C, y)
         test_label = self.y_test
         if self.is_regression:

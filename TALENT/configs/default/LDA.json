@@ -1,0 +1,9 @@
+{
+    "LDA": {
+        "model": {
+            "solver": "lsqr",
+            "shrinkage": "auto"
+        },
+        "fit": {}
+    }
+}

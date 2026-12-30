@@ -1,0 +1,9 @@
+{
+    "tabsil": {
+        "model": {},
+        "training": {},
+        "general": {
+            "n_estimators": 8
+        }
+    }
+}

@@ -29,7 +29,7 @@ Some methods in TALENT require additional dependencies for specific tasks. If yo
 
 - **Tabular foundation models** that are not bundled with TALENT need their upstream package (each method raises an ``ImportError`` with the install command if it is missing):
 
-  - ``tabpfn_v2_5`` / ``tabpfn_v3``: ``pip install -U 'tabpfn>=8.0.0'``; ``tabpfn_v3_5``: ``pip install -U 'tabpfn>=9.0.0'``
+  - ``tabpfn_v2_5`` / ``tabpfn_v2_6`` / ``tabpfn_v3``: ``pip install -U 'tabpfn>=8.0.0'``; ``tabpfn_v3_5``: ``pip install -U 'tabpfn>=9.0.0'``
   - ``tabicl_v2``: ``pip install -U 'tabicl>=2.0.0'``
   - ``tabdpt_v1_3``: ``pip install "tabdpt==1.3.*"``. For ``tabdpt``: ``pip install -U tabdpt``
   - ``tabfm``: ``pip install -U "tabfm[pytorch]"``
@@ -43,9 +43,21 @@ Some methods in TALENT require additional dependencies for specific tasks. If yo
   - ``seldon`` / ``seldon_mini``: ``pip install "neuralk-oss>=0.3.0"``. Local inference requires access to the gated weights or a local checkpoint directory.
   - ``lattice`` / ``lattice_tiny``: ``pip install "hachure-lattice>=1.0.1"`` (Python >= 3.10, PyTorch >= 2.9). The task-specific CC BY-NC 4.0 weights download automatically at revision ``v1.0.1``. Set ``general.model_path`` to use a local checkpoint file.
   - ``tababax``: ``pip install "tababax @ git+https://github.com/tababax-research/TabAbax.git@1de24dd94ab40dc7671543c5c1575f7c8b908be0"``. Uses the pinned `TabAbax classifier or regressor checkpoint <https://huggingface.co/tababax-ai/TabAbax/tree/039e4f239d06a4d631e38c15bc23ef195ed8cf79>`__ (CC BY-NC 4.0). Set ``general.model_path`` to a local checkpoint file for offline use.
+  - ``tabpoint``: ``pip install "tabpoint @ git+https://github.com/rgklab/tabpoint.git@babf3efe0c4e9ca058ce8b571117621afa6087a6"`` (Python >= 3.10, PyTorch >= 2.10). The CC BY-NC 4.0 weights are gated: accept the conditions on the `model page <https://huggingface.co/kingofabs/tabpoint>`__ and log in, or set ``general.model_path`` to a local directory.
+  - ``lightpfn``: ``pip install "lightpfn>=2.0.2,<3"`` (Python >= 3.10, PyTorch >= 2.6). Downloads the task-specific `LightPFN 2 weights <https://huggingface.co/ueuegio/LightPFN>`__ (Apache 2.0) at a pinned revision. Set ``general.model_path`` to a local task directory for offline use.
+  - ``tabsil``: ``pip install "tabsil>=0.2.2"``. Downloads the `TabSil 1.5 checkpoint <https://huggingface.co/aiden-jeon/tabsil-1-5>`__ (Apache 2.0) at a pinned revision.
+  - ``tabh2o``: ``pip install "h2ofm>=0.43.1"``. Downloads the `TabH2O checkpoint <https://huggingface.co/h2oai/tabh2o-v1.1>`__ (H2O Non-Commercial License) at a pinned revision.
+  - ``refineicl_v2``: ``pip install "refineicl @ git+https://huggingface.co/inclusionAI/LingSante-Pulse-RefineICL-2@4794be330fa7b2c8b76c6100ffdc87688f8af3f2"`` (Python 3.11 to 3.13, PyTorch 2.10 to 2.12). Downloads the task-specific weights (MITNC 1.0, non-commercial) at a pinned revision.
+  - ``firepfn``: ``pip install "FirePFN>=0.0.3"`` (Python >= 3.12). Classification only, on a CUDA GPU. Downloads the `FirePFN checkpoint <https://huggingface.co/LUHAI/FirePFN>`__ (BSD 3-Clause, encoder under OpenMDW 1.1) at a pinned revision.
+  - ``ftfm``: ``pip install "ftfm @ git+https://github.com/machinelearningnuremberg/ftfm-official.git@7e5e237daa26ef20f0faec1650d000b04de5122e"``. Classification only. Downloads the `FTFM weights <https://huggingface.co/josifgrabocka/ftfm>`__ (CC BY-NC 4.0) at a pinned revision.
+  - ``tabdpt_turbo``: ``pip install "tabdpt==1.2.*"``. Use a separate environment from ``tabdpt_v1_3``.
+  - ``iltm``: ``pip install "iltm>=0.1.8"``. The backend downloads the `iLTM weights <https://huggingface.co/dbonet/iLTM>`__ (Apache 2.0).
+  - ``tabswift``: ``pip install psutil``. The bundled code uses it to check memory availability.
 
-  Check the selected method's weight source with ``TALENT.get_method_spec(name).weights``. The adapters for TabPFN v2, Real-TabPFN, TabICL, Mitra, Mitra-v2 and LimiX fetch their checkpoints from the Hugging Face Hub when they are not bundled, which needs ``huggingface_hub`` (listed in ``requirements.txt``). TabPFN v2.5 / v3 / 3.5 require accepting the model license once (set ``TABPFN_TOKEN`` on headless machines). On machines without internet access, run each model once on a connected machine and reuse the caches (``HF_HOME`` with ``HF_HUB_OFFLINE=1``, ``TABPFN_MODEL_CACHE_DIR``, ``TALENT_CACHE_DIR``).
+  Check the selected method's weight source with ``TALENT.get_method_spec(name).weights``. The adapters for TabPFN v2, Real-TabPFN, TabICL, Mitra, Mitra-v2, LimiX and TabSwift fetch their checkpoints from the Hugging Face Hub when they are not bundled, which needs ``huggingface_hub`` (listed in ``requirements.txt``). TabPFN v2.5 / v2.6 / v3 / 3.5 require accepting the model license once (set ``TABPFN_TOKEN`` on headless machines). On machines without internet access, run each model once on a connected machine and reuse the caches (``HF_HOME`` with ``HF_HUB_OFFLINE=1``, ``TABPFN_MODEL_CACHE_DIR``, ``TALENT_CACHE_DIR``).
 
+- **TabPack** (``tabpack``): ``pip install "tabpackage[sklearn]==0.0.2.dev0"``
+- **Classical methods**: ``ebm`` needs ``pip install "interpret>=0.7"``, ``aplr`` needs ``pip install "aplr>=10.26.0"``, ``chimeraboost`` needs ``pip install "chimeraboost>=0.30.0"``, ``figs`` needs ``pip install "imodels>=3.0.4"``, ``scorecard`` needs ``pip install "optbinning>=1.1.0"`` (Python >= 3.11) and ``ngboost`` needs ``pip install "ngboost>=0.7.1"``. ``DecisionTree``, ``ExtraTrees``, ``AdaBoost``, ``HistGradientBoosting``, ``ElasticNet`` and ``LDA`` use scikit-learn.
 
 ==========================
 Installation
