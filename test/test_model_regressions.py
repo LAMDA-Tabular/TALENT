@@ -286,6 +286,32 @@ class DistributionTests(unittest.TestCase):
 
 
 class ModelTests(unittest.TestCase):
+    def test_tabpfn_v2_balances_after_restoring_class_order(self):
+        from unittest.mock import Mock
+        from TALENT.model.lib.tabpfn_v2.tabpfn import classifier
+        from TALENT.model.models import tabpfn_v2
+
+        # The first prediction matches the training prior, the second is uniform.
+        logits = torch.tensor([[2., 6., 1.], [1., 1., 1.]]).log()
+        for module in (classifier, tabpfn_v2):
+            cfg = Mock(spec=module.ClassifierEnsembleConfig, class_permutation=np.array([1, 0, 2]))
+            model = module.TabPFNClassifier(device="cpu", softmax_temperature=1.0)
+            model.n_features_in_ = 1
+            model.n_classes_ = 3
+            model.class_counts_ = np.array([6, 2, 1])
+            model.preprocessor_ = SimpleNamespace(transform=lambda x: x)
+            model.device_ = torch.device("cpu")
+            model.use_autocast_ = False
+            model.executor_ = SimpleNamespace(iter_outputs=lambda *a, **kw: iter([(logits, cfg)]))
+            model.interface_config_ = SimpleNamespace(USE_SKLEARN_16_DECIMAL_PRECISION=False)
+            x = np.ones((2, 1))
+            np.testing.assert_allclose(model.predict_proba(x), [[6/9, 2/9, 1/9], [1/3]*3], atol=1e-7)
+            model.balance_probabilities = True
+            for average in (True, False):
+                model.average_before_softmax = average
+                with self.subTest(module=module.__name__, average=average):
+                    np.testing.assert_allclose(model.predict_proba(x), [[1/3]*3, [.1, .3, .6]], atol=1e-7)
+
     def test_excelformer_float_regression_mixing(self):
         import TALENT
         from TALENT.model.methods.excelformer import ExcelFormerMethod

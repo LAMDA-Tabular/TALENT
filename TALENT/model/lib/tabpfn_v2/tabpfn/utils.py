@@ -44,6 +44,13 @@ if TYPE_CHECKING:
 MAXINT_RANDOM_SEED = int(np.iinfo(np.int32).max)
 
 
+def _balance_probabilities(probabilities: torch.Tensor, class_counts: np.ndarray) -> torch.Tensor:
+    """Remove the empirical training prior after restoring the original class order."""
+    # All encoded classes occur in training. The total count cancels on normalization.
+    adjusted = probabilities / probabilities.new_tensor(class_counts)
+    return adjusted / adjusted.sum(dim=-1, keepdim=True)
+
+
 def infer_device_and_type(device: str | torch.device | None) -> torch.device:
     """Infer the device and data type from the given device string.
 
