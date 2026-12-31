@@ -46,6 +46,28 @@ class BackendTests(unittest.TestCase):
         torch.testing.assert_close(law.icdf(masked, 1.), torch.tensor([0., 2., torch.inf]))
         torch.testing.assert_close(law.icdf(masked, .5), torch.tensor([-2., 1., 4.]))
 
+    def test_tabpfn_full_support_mode_compares_peak_densities(self):
+        from TALENT.model.lib.tabpfn_v2.tabpfn.model.bar_distribution import FullSupportBarDistribution
+
+        law = FullSupportBarDistribution(torch.arange(4.))
+        weights = torch.tensor([[[.5, .4, .1], [.1, .4, .5]], [[.8, .1, .1], [.1, .1, .8]]])
+        for dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64):
+            with self.subTest(dtype=dtype):
+                logits = weights.log().to(dtype)
+                modes = law.mode(logits)
+                torch.testing.assert_close(modes.double(), torch.tensor([[1.5, 1.5], [1., 2.]]).double(),
+                                           atol=3e-7, rtol=0)
+                peaks = law.pdf(logits, modes)
+                for point in (.5, 1., 1.5, 2.001, 2.5):
+                    self.assertTrue((peaks >= law.pdf(logits, torch.full_like(modes, point))).all())
+
+        # A narrow tail can have the highest peak even with less total mass.
+        narrow = FullSupportBarDistribution(torch.tensor([-1., 0., 4., 6.]))
+        self.assertEqual(narrow.mode(torch.tensor([.3, .5, .2]).log()).item(), 0.)
+        repeated = FullSupportBarDistribution(torch.tensor([0., 1., 1., 2., 3.]))
+        self.assertEqual(repeated.mode(torch.tensor([.1, 0., .8, .1]).log()).item(), 1.5)
+        self.assertEqual(repeated.mode(torch.tensor([.1, .1, .7, .1]).log()).item(), 1.)
+
     def test_tabpfn_moments_with_mixed_precision(self):
         from TALENT.model.lib.tabpfn_v2.tabpfn.model.bar_distribution import FullSupportBarDistribution
 

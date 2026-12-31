@@ -535,6 +535,23 @@ class FullSupportBarDistribution(BarDistribution):
         result = torch.where(idx == 0, lower, torch.where(idx == self.num_bars - 1, upper, middle))
         return result.squeeze(-1)
 
+    @override
+    def mode(self, logits: torch.Tensor) -> torch.Tensor:
+        """Compare the two half-normal peaks with the uniform interior densities."""
+        probs, borders, left, right = self._inputs(logits)
+        widths = borders.diff()
+        locations = borders[:-1] + widths / 2
+        locations[0] = borders[1]
+        # searchsorted assigns the shared endpoint to the preceding bar.
+        locations[-1] = torch.nextafter(borders[-2], borders[-1])
+        # Masked bars with repeated borders have neither width nor mass.
+        density = probs / widths.masked_fill(widths == 0, 1)
+        density = density.masked_fill((widths == 0) & (probs > 0), torch.inf)
+        zero = borders.new_zeros(())
+        density[..., 0] = probs[..., 0] * left.log_prob(zero).exp()
+        density[..., -1] = probs[..., -1] * right.log_prob(zero).exp()
+        return locations[density.argmax(dim=-1)]
+
     def _negative_log_density(self, logits: torch.Tensor, y: torch.Tensor):
         """Share the density between training and read-only PDF evaluation."""
         assert self.num_bars > 1 and logits.shape[-1] == self.num_bars
