@@ -20,7 +20,11 @@ import torch
 from torch import nn
 
 from TALENT.model.method_registry import download_from_hf_hub, offline_weights_only
-from TALENT.model.lib.tabpfn_checkpoint import checkpoint_available, save_checkpoint_response
+from TALENT.model.lib.tabpfn_checkpoint import (
+    CHECKPOINT_READ_TIMEOUT,
+    checkpoint_available,
+    save_checkpoint_response,
+)
 
 from .bar_distribution import FullSupportBarDistribution
 from .config import InferenceConfig
@@ -179,7 +183,7 @@ def _try_direct_downloads(
 
     try:
         # Download model checkpoint
-        with urllib.request.urlopen(model_url) as response:  # noqa: S310
+        with urllib.request.urlopen(model_url, timeout=CHECKPOINT_READ_TIMEOUT) as response:  # noqa: S310
             if response.status != 200:
                 raise URLError(
                     f"HTTP {response.status} when downloading from {model_url}",

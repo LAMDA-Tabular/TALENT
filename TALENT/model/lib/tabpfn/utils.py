@@ -20,7 +20,11 @@ from sklearn.utils.validation import check_X_y, check_array, check_is_fitted
 from sklearn.utils import column_or_1d
 
 from TALENT.model.method_registry import offline_weights_only
-from TALENT.model.lib.tabpfn_checkpoint import checkpoint_available, save_checkpoint_response
+from TALENT.model.lib.tabpfn_checkpoint import (
+    CHECKPOINT_TIMEOUT,
+    checkpoint_available,
+    save_checkpoint_response,
+)
 
 from . import transformer
 from . import encoders
@@ -177,7 +181,7 @@ def load_model_workflow(i, e, add_name, base_path, device='cpu', eval_addition='
             print('It has about 100MB, so this might take a moment.')
             import requests
             url = 'https://github.com/PriorLabs/TabPFN/raw/refs/tags/v1.0.0/tabpfn/models_diff/prior_diff_real_checkpoint_n_0_epoch_42.cpkt'
-            r = requests.get(url, allow_redirects=True)
+            r = requests.get(url, allow_redirects=True, timeout=CHECKPOINT_TIMEOUT)
             if r.status_code != 200:
                 raise OSError(f"TabPFN checkpoint download failed (HTTP {r.status_code})")
             save_checkpoint_response(Path(model_path), r.content, r.headers)

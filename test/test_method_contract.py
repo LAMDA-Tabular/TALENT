@@ -132,6 +132,25 @@ class CheckpointAccessTest(unittest.TestCase):
             hub.hf_hub_download.assert_not_called()
             direct.assert_not_called()
 
+    def test_direct_checkpoint_timeouts_leave_no_cache(self):
+        import os
+        import requests
+        from TALENT.model.lib.tabpfn.utils import load_model_workflow
+        from TALENT.model.models.hyperfast import HyperFastClassifier
+
+        flags = {"HF_HUB_OFFLINE": "0", "TRANSFORMERS_OFFLINE": "0"}
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, flags), patch("requests.get") as get:
+            model = object.__new__(HyperFastClassifier)
+            for error in (requests.ConnectTimeout, requests.ReadTimeout):
+                get.side_effect = error
+                for download in (lambda: load_model_workflow(0, 42, "", work),
+                                 lambda: model._download_model("mocked", Path(work) / "hyperfast.ckpt")):
+                    with self.assertRaises(error):
+                        download()
+                    self.assertEqual(get.call_args.kwargs["timeout"], (10, 120))
+                    self.assertFalse(list(Path(work).rglob("*")))
+            self.assertEqual(get.call_count, 4)
+
     def test_tabpfn_failed_downloads_do_not_poison_cache(self):
         import os
         from TALENT.model.lib.tabpfn.utils import load_model_workflow
@@ -261,6 +280,8 @@ class CheckpointAccessTest(unittest.TestCase):
                 self.assertEqual(cfg.read_bytes(), b"existing")
                 self.assertEqual(hub.hf_hub_download.call_count, 1)
                 self.assertEqual(urlopen.call_count, int(fallback))
+                if fallback:
+                    self.assertEqual(urlopen.call_args.kwargs["timeout"], 120)
 
     def test_offline_misses_never_use_direct_weight_urls(self):
         import os

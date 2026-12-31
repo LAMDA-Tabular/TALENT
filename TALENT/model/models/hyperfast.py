@@ -12,7 +12,11 @@ from sklearn.impute import SimpleImputer
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from TALENT.model.method_registry import offline_weights_only
-from TALENT.model.lib.tabpfn_checkpoint import checkpoint_available, save_checkpoint_response
+from TALENT.model.lib.tabpfn_checkpoint import (
+    CHECKPOINT_TIMEOUT,
+    checkpoint_available,
+    save_checkpoint_response,
+)
 from TALENT.model.lib.hyperfast.utils import (
     seed_everything,
     transform_data_for_main_network,
@@ -109,7 +113,7 @@ class HyperFastClassifier(BaseEstimator):
             f"Downloading the missing HyperFast checkpoint to {local_path}",
             flush=True,
         )
-        response = requests.get(url)
+        response = requests.get(url, timeout=CHECKPOINT_TIMEOUT)
         if response.status_code != 200:
             raise ConnectionError(f"HyperFast download failed (HTTP {response.status_code})")
         save_checkpoint_response(Path(local_path), response.content, response.headers)

@@ -8,6 +8,10 @@ from torch.serialization import MAGIC_NUMBER, PROTOCOL_VERSION
 
 from TALENT.benchmark.checkpoint import atomic_file
 
+# Seconds per connection and per idle read, independent of checkpoint size.
+CHECKPOINT_READ_TIMEOUT = 120
+CHECKPOINT_TIMEOUT = (10, CHECKPOINT_READ_TIMEOUT)
+
 
 # Legacy torch.save writes these two integers before the checkpoint payload.
 # Compare their encoded bytes without unpickling anything from the file.
