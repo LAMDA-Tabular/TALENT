@@ -13,6 +13,7 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.utils.validation import check_is_fitted
 
 from TALENT.model.lib.sklearn_compat import validate_data
+from TALENT.model.method_registry import download_from_hf_hub, offline_weights_only
 
 from .preprocessing import TransformToNumerical, EnsembleGenerator
 from .model.tabicl import InferenceConfig
@@ -273,7 +274,12 @@ class TabICLClassifier(ClassifierMixin, BaseEstimator):
                 f"Invalid checkpoint version '{filename}'. Available ones are: '{ckpt_legacy}', '{ckpt_v1}', '{ckpt_v1_1}'."
             )
 
-        if self.model_path is None:
+        if offline_weights_only() and (self.model_path is None or not Path(self.model_path).is_file()):
+            if self.model_path is not None and not self.allow_auto_download:
+                raise FileNotFoundError("TabICL checkpoint unavailable at the configured path")
+            model_path_ = Path(download_from_hf_hub(repo_id, filename))
+            checkpoint = torch.load(model_path_, map_location="cpu", weights_only=True)
+        elif self.model_path is None:
             # Scenario 1: the model path is not provided, so download from HF Hub based on the checkpoint version
             from huggingface_hub import hf_hub_download
             from huggingface_hub.utils import LocalEntryNotFoundError
@@ -456,7 +462,7 @@ class TabICLClassifier(ClassifierMixin, BaseEstimator):
         """
 
         batch_size = self.batch_size or Xs.shape[0]
-        n_batches = np.ceil(Xs.shape[0] / batch_size)
+        n_batches = int(np.ceil(Xs.shape[0] / batch_size))
         Xs = np.array_split(Xs, n_batches)
         ys = np.array_split(ys, n_batches)
         if shuffle_patterns is None:

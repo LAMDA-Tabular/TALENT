@@ -101,6 +101,8 @@ class ReconstructCapsNet(nn.Module):
     def forward(self, x, y=None):
         hidden = self.encoder(x)
         pred = self.head(hidden)
+        if y is None:
+            return pred
         y = y.repeat(1, (hidden.shape[1] // self.num_class)).view(y.shape[0], -1, self.num_class)
         hidden = hidden.view(hidden.shape[0], -1, self.num_class, self.digit_capsule_dim) # [B, out_capsule_num, num_class]
         hidden = (hidden * y[:, :, :, None]).sum(dim=2)

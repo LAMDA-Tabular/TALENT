@@ -48,8 +48,8 @@ class OptimizerBase(torch.optim.Optimizer):
             if names == 'wd':
                 with torch.no_grad():
                     for i, group in enumerate(self.opt.param_groups):
-                        wd = self.get_hyper_values('wd', i)
-                        lr = self.get_hyper_values('lr', i)
+                        wd = self.get_hyper_values('wd', i, use_hyper_factor=False)
+                        lr = self.get_hyper_values('lr', i, use_hyper_factor=False)
                         if wd != 0.0:
                             for p in group['params']:
                                 p.mul_(1.0 - wd * lr * p.hyper_factors.get('wd', 1.0) * p.hyper_factors.get('lr', 1.0))

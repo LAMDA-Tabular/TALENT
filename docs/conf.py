@@ -52,6 +52,24 @@ autodoc_mock_imports = [
 autodoc_mock_imports = [name for name in autodoc_mock_imports if find_spec(name) is None]
 
 # Continue on import errors
+# A normal autodoc mock has no class-level Function.apply, and its version
+# cannot be compared to strings. These are needed at import time by the model
+# API pages. Keep the stand-ins local to a documentation build without torch.
+if "torch" in autodoc_mock_imports:
+    from sphinx.ext.autodoc.mock import mock
+
+    with mock(["torch"]):
+        import torch
+        import torch.autograd
+
+    class _AutogradFunction:
+        apply = None
+
+    torch.__version__ = "0"
+    torch.autograd.Function = _AutogradFunction
+    sys.modules["torch"] = torch
+    sys.modules["torch.autograd"] = torch.autograd
+
 autodoc_inherit_docstrings = True
 autoclass_content = 'both'
 

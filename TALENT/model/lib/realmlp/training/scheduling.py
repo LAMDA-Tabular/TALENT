@@ -258,7 +258,7 @@ class EpochLengthSqMomSchedule(Schedule):
         self.base_value = base_value
 
     def update(self, learner):
-        n_batches_per_epoch = len(learner.data_loader)
+        n_batches_per_epoch = len(learner.train_dl)
         self.value = max(self.min_value, self.base_value ** (1 / n_batches_per_epoch))
 
     def get_value(self):

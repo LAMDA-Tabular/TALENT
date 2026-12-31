@@ -464,6 +464,9 @@ def run(
     n_trials : int, optional
         Optuna trial budget (when tune=True). Defaults to 50 when `args` is
         not supplied.
+    require_complete_trials : bool, optional keyword
+        When true, require a finite score for every requested trial before
+        refitting. Skip cached configurations without a trial history.
     save_path : str, optional
         Where to save checkpoints / tuned configs. Auto-generated if None.
     return_method : bool, default False

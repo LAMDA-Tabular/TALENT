@@ -274,18 +274,16 @@ class AlgInterfaceEstimator(BaseEstimator):
         gpu_devices = []
 
         device_names = get_available_device_names()
-        device = str(device) # added
-        # print(f'{type(device_names[1])}, {type(device)}')
+        if device is not None:
+            device = str(device)
+            if device == 'cuda' and 'cuda:0' in device_names:
+                device = f'cuda:{torch.cuda.current_device()}'
         if device is None:
             allowed_device_names = [name for name in device_names if name.split(':')[0] in self._allowed_device_names()]
             if 'cuda:0' in allowed_device_names:
                 gpu_devices.append('cuda:0')
             elif 'mps' in allowed_device_names:
                 gpu_devices.append('mps')
-            # print(f'{gpu_devices=}')
-            # print(f'{self._allowed_device_names()=}')
-            # print(f'{allowed_device_names=}')
-            # print(f'{device_names=}')
         elif device != 'cpu':
             if device not in device_names:
                 raise ValueError(f'Unknown device name "{device}", known device names are {device_names}')

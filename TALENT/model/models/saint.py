@@ -65,7 +65,7 @@ class Attention(nn.Module):
         q, k, v = self.to_qkv(x).chunk(3, dim = -1)
         q, k, v = map(lambda t: rearrange(t, 'b n (h d) -> b h n d', h = h), (q, k, v))
         sim = einsum('b h i d, b h j d -> b h i j', q, k) * self.scale
-        attn = sim.softmax(dim = -1)
+        attn = self.dropout(sim.softmax(dim=-1))
         out = einsum('b h i j, b h j d -> b h i d', attn, v)
         out = rearrange(out, 'b h n d -> b n (h d)', h = h)
         return self.to_out(out)    
@@ -330,12 +330,11 @@ class SAINT(nn.Module):
         if x_cont is not None:
             n1,n2 = x_cont.shape
             if self.cont_embeddings == 'MLP':
-                x_cont_enc = torch.empty(n1,n2, self.dim)
+                x_cont_enc = x_cont.new_empty(n1, n2, self.dim)
                 for i in range(self.num_continuous):
                     x_cont_enc[:,i,:] = self.simple_MLP[i](x_cont[:,i])
             else:
                 raise Exception('This case should not work!')    
-            x_cont_enc = x_cont_enc.to(device)
         else:
             x_cont_enc = None
         #if the dataset is vision dataset, add positional encodings

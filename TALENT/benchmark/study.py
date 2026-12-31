@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import optuna
 from optuna.trial import TrialState
 
-from TALENT.model.utils import validate_hpo_budget
+from TALENT.model.utils import completed_trials, validate_hpo_budget
 
 from .measurement import elapsed_call
 from .scoring import Scorer
@@ -47,11 +47,17 @@ def optimize_candidates(args, info, train_val, direction, sample_config, score_c
             if old.state == TrialState.RUNNING:
                 # The benchmark directory is exclusively locked by the current worker.
                 study.tell(old.number, state=TrialState.FAIL)
-        used = len(finished)
+        strict = getattr(args, "require_complete_trials", False)
+        used = sum(t.state == TrialState.COMPLETE for t in finished) if strict else len(finished)
         if history:
             # A fresh sampler seeded at zero would replay its startup draws.
             study = optuna.load_study(storage=storage, study_name="tuning",
                                       sampler=optuna.samplers.TPESampler(seed=len(history)))
+
+        def checked_score(score):
+            if strict and not isfinite(score):
+                raise ValueError("non-finite validation objective")
+            return score
 
         def objective(trial):
             try:
@@ -61,7 +67,7 @@ def optimize_candidates(args, info, train_val, direction, sample_config, score_c
                     trial_args = deepcopy(args)
                     trial_args.save_path = work
                     if score_candidate is not None:
-                        return score_candidate(trial, trial_args, config)
+                        return checked_score(score_candidate(trial, trial_args, config))
                     set_seeds(trial_args.seed)
                     scorer = getattr(trial_args, "tune_metric", None)
                     if isinstance(scorer, Scorer):
@@ -75,7 +81,7 @@ def optimize_candidates(args, info, train_val, direction, sample_config, score_c
                         result = evaluate(method, train_val, _val_as_test(train_val), info,
                                           trial_args.evaluate_option, tune_threshold=False, scoring=scorer,
                                           output_type=get_method_spec(args.model_type).output_type)
-                        return result["metrics"][-1]
+                        return checked_score(result["metrics"][-1])
                     score = float(method.trlog["best_res"])
                     if not isfinite(score):
                         raise ValueError("non-finite validation objective")
@@ -87,7 +93,7 @@ def optimize_candidates(args, info, train_val, direction, sample_config, score_c
         remaining = None if timeout is None else timeout - prior_seconds
         if budget > used and (remaining is None or remaining > 0):
             run_trials(study, objective, args, n_trials=budget - used, timeout=remaining, catch=(Exception,))
-        if not study.get_trials(deepcopy=False, states=(TrialState.COMPLETE,)):
+        if not completed_trials(study, args):
             failures = study.get_trials(deepcopy=False, states=(TrialState.FAIL,))
             reason = failures[-1].user_attrs.get("error", "interrupted trial") if failures else "no trials"
             raise RuntimeError(f"No Optuna trial completed successfully: {reason}")

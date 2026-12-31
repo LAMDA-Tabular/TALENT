@@ -412,7 +412,7 @@ class ICLearning(nn.Module):
                 else:
                     ri, yi = ri.to(mgr_config.device), yi.to(mgr_config.device)
                 self._fit_hierarchical(ri[:train_size], yi)
-                probs = self._predict_hierarchical(ri[train_size:])
+                probs = self._predict_hierarchical(ri[train_size:], softmax_temperature=softmax_temperature)
                 out.append(probs)
             out = torch.stack(out, dim=0)
             if return_logits:

@@ -202,10 +202,10 @@ class TabModel(BaseEstimator):
         self.drop_last = drop_last
         self.input_dim = X_train.shape[1]
         self._stop_training = False
+        self.device = torch.device(device)
         self.pin_memory = pin_memory and (self.device.type != "cpu")
         self.augmentations = augmentations
         self.compute_importance = compute_importance
-        self.device = device
         self.task = task
 
         if self.augmentations is not None:

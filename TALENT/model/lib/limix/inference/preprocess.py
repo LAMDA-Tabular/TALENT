@@ -535,10 +535,12 @@ class SubSampleData():
             self,
             subsample_type: Literal["feature", "sample"] = "sample",
             use_type: Literal["mixed", "only_sample"] = "mixed",
+            features_per_group: int = 1,
     ):
         super().__init__()
         self.subsample_type = subsample_type
         self.use_type = use_type
+        self.features_per_group = features_per_group
 
     def fit(self,
             x: torch.Tensor=None,
@@ -557,9 +559,8 @@ class SubSampleData():
             self.subsample_num = subsample_ratio
         if self.subsample_type == "sample":
             if self.use_type == "mixed":
-                y_feature_attention_score = feature_attention_score[:, -1, :].squeeze().permute(1, 0).unsqueeze(
-                    2).repeat(1, 1,
-                              sample_attention_score.shape[2])  # shape [features,test_sample_lens,train_sample_lens]
+                # Broadcast [features, queries, 1] over training rows.
+                y_feature_attention_score = feature_attention_score[:, -1, :].transpose(0, 1).unsqueeze(-1)
 
                 self.attention_score = torch.mean(sample_attention_score * y_feature_attention_score,
                                                   dim=0)  # shape [test_sample_lens,train_sample_lens]
@@ -568,9 +569,21 @@ class SubSampleData():
             self.X_train = x
             self.y_train = y
         else:
-            y_feature_attention_score = torch.mean(feature_attention_score[:, -1, :].squeeze(),dim=0)  # shape [test_sample_lens,features]
             if subsample_idx is None:
-                self.subsample_idx = np.argsort(y_feature_attention_score)[-min(self.subsample_num, x.shape[0]):]
+                # The final token is the target. Each preceding token scores a
+                # group of consecutive columns, with padding in the last group.
+                scores = feature_attention_score[:, -1, :-1].float().mean(dim=0)
+                width = x.shape[1]
+                group_size = self.features_per_group
+                if group_size < 1 or len(scores) != (width + group_size - 1) // group_size:
+                    raise ValueError("Feature attention does not match the input column groups")
+                if subsample_ratio <= 0 or width == 0:
+                    raise ValueError("Feature retrieval requires a positive budget and at least one column")
+                count = min(width, max(1, self.subsample_num))
+                column_scores = scores.repeat_interleave(group_size)[:width]
+                # Prefer earlier columns within tied groups and preserve input order.
+                chosen = torch.argsort(column_scores, descending=True, stable=True)[:count]
+                self.subsample_idx = chosen.sort().values.cpu().numpy()
             else:
                 self.subsample_idx = subsample_idx
             self.X_train = x

@@ -68,6 +68,14 @@ def resolve_bundled_path(relative: str) -> Optional[str]:
     return None
 
 
+def offline_weights_only() -> bool:
+    """Respect offline mode even when the Hub was imported before it was set."""
+    return any(
+        os.environ.get(key, "").strip().lower() in {"1", "on", "yes", "true"}
+        for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")
+    )
+
+
 def download_from_hf_hub(
     repo_id: str, filename: Optional[str] = None, *, revision: Optional[str] = None
 ) -> str:
@@ -86,9 +94,19 @@ def download_from_hf_hub(
             "`huggingface_hub` is not installed to download it. Install it via "
             "`pip install huggingface_hub`, or place the checkpoint manually."
         ) from e
+    offline = offline_weights_only()
     if filename is not None:
+        if offline:
+            # Even local_files_only downloads can build HTTP headers and fetch
+            # Hub client metadata if offline mode changed after import.
+            from huggingface_hub import try_to_load_from_cache
+            cached = try_to_load_from_cache(repo_id=repo_id, filename=filename, revision=revision)
+            if not isinstance(cached, (str, os.PathLike)):
+                raise FileNotFoundError("Checkpoint unavailable in the offline Hub cache")
+            return os.fspath(cached)
         return hf_hub_download(repo_id=repo_id, filename=filename, revision=revision)
-    return snapshot_download(repo_id=repo_id, revision=revision)
+    options = {"local_files_only": True, "token": False} if offline else {}
+    return snapshot_download(repo_id=repo_id, revision=revision, **options)
 
 
 def talent_cache_dir() -> str:
@@ -144,16 +162,16 @@ class weights_download_hint:
             return False
         spec = METHOD_REGISTRY.get(self.model_type)
         source = spec.weights if spec is not None and spec.weights else "see the method's documentation"
+        # Provider messages and chained tracebacks may include signed URLs.
         raise RuntimeError(
             f"Could not load the pretrained weights for {self.model_type!r} "
-            f"({type(exc).__name__}: {exc}).\n"
+            f"({type(exc).__name__}).\n"
             f"Weights: {source}\n"
-            "Common fixes: check the internet connection; for gated or licensed "
-            "Hugging Face repositories, accept the license on the model page and "
-            "log in (`huggingface-cli login` or set HF_TOKEN); on machines without "
-            "internet access, download the weights once on a connected machine and "
-            "reuse the cache (HF_HOME, HF_HUB_OFFLINE=1, TALENT_CACHE_DIR)."
-        ) from exc
+            "Check the checkpoint path and model license. For gated Hugging Face "
+            "repositories, use an authorized Hub login or process-scoped HF_TOKEN. "
+            "For offline runs, stage the required weights first and select the "
+            "model cache (HF_HUB_CACHE, TABPFN_MODEL_CACHE_DIR or TALENT_CACHE_DIR)."
+        ) from None
 
 
 # ----------------------------------------------------------------------------
@@ -301,7 +319,7 @@ _LABELS = OutputType.CLASS_LABELS
 _TABPFN_WEIGHTS = (
     "Downloaded automatically by the `tabpfn` package (Hugging Face Prior-Labs/...). "
     "The model license must be accepted once; for headless runs accept it on the "
-    "Prior Labs platform and set TABPFN_TOKEN (and TABPFN_NO_BROWSER=1), see "
+    "Prior Labs platform and use a process-scoped TABPFN_TOKEN with TABPFN_NO_BROWSER=1. See "
     "https://docs.priorlabs.ai/models/accessing-model-weights."
 )
 

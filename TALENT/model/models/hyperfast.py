@@ -1,5 +1,5 @@
-import os
 import math
+from pathlib import Path
 import torch
 import requests
 import numpy as np
@@ -11,6 +11,12 @@ from sklearn.utils.validation import check_X_y, check_array, check_is_fitted
 from sklearn.impute import SimpleImputer
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from TALENT.model.method_registry import offline_weights_only
+from TALENT.model.lib.tabpfn_checkpoint import (
+    CHECKPOINT_TIMEOUT,
+    checkpoint_available,
+    save_checkpoint_response,
+)
 from TALENT.model.lib.hyperfast.utils import (
     seed_everything,
     transform_data_for_main_network,
@@ -86,7 +92,7 @@ class HyperFastClassifier(BaseEstimator):
 
     def _initialize_model(self, cfg):
         model = HyperFast(cfg).to(cfg.device)
-        if not os.path.exists(cfg.model_path):
+        if not checkpoint_available(Path(cfg.model_path)):
             self._download_model(cfg.model_url, cfg.model_path)
 
         try:
@@ -101,18 +107,17 @@ class HyperFastClassifier(BaseEstimator):
         return model
 
     def _download_model(self, url, local_path):
+        if offline_weights_only():
+            raise FileNotFoundError("HyperFast checkpoint unavailable in offline mode")
         print(
-            f"Downloading model from {url}, since no model was found at {local_path}",
+            f"Downloading the missing HyperFast checkpoint to {local_path}",
             flush=True,
         )
-        response = requests.get(url)
-        if response.status_code == 200:
-            os.makedirs(os.path.dirname(local_path) or ".", exist_ok=True)
-            with open(local_path, "wb") as f:
-                f.write(response.content)
-            print(f"Model downloaded and saved to {local_path}")
-        else:
-            raise ConnectionError(f"Failed to download the model from {url}")
+        response = requests.get(url, timeout=CHECKPOINT_TIMEOUT)
+        if response.status_code != 200:
+            raise ConnectionError(f"HyperFast download failed (HTTP {response.status_code})")
+        save_checkpoint_response(Path(local_path), response.content, response.headers)
+        print(f"Model downloaded and saved to {local_path}")
 
     def _preprocess_fitting_data(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         x = np.array(x, dtype=np.float32).copy()
@@ -193,6 +198,16 @@ class HyperFastClassifier(BaseEstimator):
 
     def _sample_data(self, X, y):
         indices = torch.randperm(len(X))[: self.batch_size]
+        # Every class needs a prototype, even when a random subsample omits it.
+        if len(indices) < self.n_classes_:
+            raise ValueError("HyperFast batch_size must be at least the number of classes")
+        if torch.unique(y[indices]).numel() < self.n_classes_:
+            order = torch.randperm(len(X), device=y.device)
+            labels = y[order]
+            first = torch.stack([torch.where(labels == c)[0][0] for c in range(self.n_classes_)])
+            rest = torch.ones(len(order), dtype=torch.bool, device=y.device)
+            rest[first] = False
+            indices = torch.cat((order[first], order[rest]))[:self.batch_size]
         X_pred, y_pred = X[indices].flatten(start_dim=1), y[indices]
         if X_pred.shape[0] < self._cfg.n_dims:
             n_repeats = math.ceil(self._cfg.n_dims / X_pred.shape[0])
@@ -220,14 +235,14 @@ class HyperFastClassifier(BaseEstimator):
         X, y = check_X_y(X, y)
         self._cat_features = cat_features
         self.n_features_in_ = X.shape[1]
-        self.classes_ = np.unique(y)
+        self.classes_, y = np.unique(y, return_inverse=True)
+        self.n_classes_ = len(self.classes_)
 
         X, y = self._preprocess_fitting_data(X, y)
         self._initialize_fit_attributes()
 
         for n in range(self.n_ensemble):
             X_pred, y_pred = self._sample_data(X, y)
-            self.n_classes_ = len(torch.unique(y_pred).cpu().numpy())
 
             rf, pca, main_network = self._model(X_pred, y_pred, self.n_classes_)
 
@@ -318,10 +333,10 @@ class HyperFastClassifier(BaseEstimator):
                 yhats.append(predicted)
 
             yhats = torch.stack(yhats)
-            yhats = torch.sum(yhats, axis=0)
+            yhats = torch.mean(yhats, dim=0)
             return yhats.cpu().numpy()
 
     def predict(self, X):
         outputs = self.predict_proba(X)
-        y_pred = np.argmax(outputs, axis=1)
+        y_pred = self.classes_[np.argmax(outputs, axis=1)]
         return y_pred, outputs

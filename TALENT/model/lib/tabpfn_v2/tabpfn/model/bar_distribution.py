@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from statistics import NormalDist
 from typing import TYPE_CHECKING, Any
 from typing_extensions import override
 
@@ -478,10 +479,98 @@ class FullSupportBarDistribution(BarDistribution):
         range_max: float,
         p: float = 0.5,
     ) -> torch.distributions.HalfNormal:
-        s = range_max / torch.distributions.HalfNormal(torch.tensor(1.0)).icdf(
-            torch.tensor(p),
-        )
+        s = range_max / NormalDist().inv_cdf((1 + p) / 2)
         return torch.distributions.HalfNormal(s)
+
+    def _inputs(self, logits: torch.Tensor):
+        dtype = torch.promote_types(torch.promote_types(logits.dtype, self.borders.dtype), torch.float32)
+        probs = logits.softmax(-1, dtype=dtype)
+        borders = self.borders.to(probs)
+        widths = borders.diff()
+        left = self.halfnormal_with_p_weight_before(widths[0])
+        right = self.halfnormal_with_p_weight_before(widths[-1])
+        return probs, borders, left, right
+
+    @override
+    def cdf(self, logits: torch.Tensor, ys: torch.Tensor) -> torch.Tensor:
+        """Use uniform interior bars and the same half-normal tails as forward."""
+        probs, borders, left, right = self._inputs(logits)
+        ys = ys.to(probs).expand(*probs.shape[:-1], -1).contiguous()
+        idx = (torch.searchsorted(borders, ys) - 1).clamp(0, self.num_bars - 1)
+        before = (probs.cumsum(-1) - probs).gather(-1, idx)
+        widths = borders.diff()[idx]
+        fraction = (ys - borders[idx]) / widths.masked_fill(widths == 0, 1)
+        middle = before + probs.gather(-1, idx) * fraction.clamp(0, 1)
+        # erfc avoids subtracting nearly equal numbers in the far left tail.
+        lower = probs[..., :1] * torch.erfc((borders[1] - ys).clamp_min(0) / (2**0.5 * left.scale))
+        upper = 1 - probs[..., -1:] * torch.erfc((ys - borders[-2]).clamp_min(0) / (2**0.5 * right.scale))
+        result = torch.where(ys <= borders[1], lower, torch.where(ys >= borders[-2], upper, middle))
+        return result.clamp(0, 1)
+
+    @override
+    def icdf(self, logits: torch.Tensor, left_prob: float) -> torch.Tensor:
+        """Invert the two tails using the normal quantile of half the tail probability."""
+        if not 0 <= left_prob <= 1:
+            raise ValueError("left_prob must be in [0, 1]")
+        probs, borders, left, right = self._inputs(logits)
+        cumsum = probs.cumsum(-1)
+        q = probs.new_full((*probs.shape[:-1], 1), left_prob)
+        idx = torch.searchsorted(cumsum, q).clamp_max(self.num_bars - 1)
+        # Skip zero-mass bars at finite support endpoints.
+        if left_prob == 0:
+            idx = (probs > 0).int().argmax(-1, keepdim=True)
+        elif left_prob == 1:
+            idx = self.num_bars - 1 - (probs.flip(-1) > 0).int().argmax(-1, keepdim=True)
+        mass = probs.gather(-1, idx)
+        before = (cumsum - probs).gather(-1, idx)
+        fraction = ((q - before) / mass.masked_fill(mass == 0, 1)).clamp(0, 1)
+        middle = borders[idx] + borders.diff()[idx] * fraction
+
+        def tail_quantile(prob, weight, scale):
+            ratio = prob / weight.masked_fill(weight == 0, 1)
+            return -scale * torch.special.ndtri(ratio.clamp_max(1) * 0.5)
+
+        lower = borders[1] - tail_quantile(left_prob, probs[..., :1], left.scale)
+        upper = borders[-2] + tail_quantile(1 - left_prob, probs[..., -1:], right.scale)
+        result = torch.where(idx == 0, lower, torch.where(idx == self.num_bars - 1, upper, middle))
+        return result.squeeze(-1)
+
+    @override
+    def mode(self, logits: torch.Tensor) -> torch.Tensor:
+        """Compare the two half-normal peaks with the uniform interior densities."""
+        probs, borders, left, right = self._inputs(logits)
+        widths = borders.diff()
+        locations = borders[:-1] + widths / 2
+        locations[0] = borders[1]
+        # searchsorted assigns the shared endpoint to the preceding bar.
+        locations[-1] = torch.nextafter(borders[-2], borders[-1])
+        # Masked bars with repeated borders have neither width nor mass.
+        density = probs / widths.masked_fill(widths == 0, 1)
+        density = density.masked_fill((widths == 0) & (probs > 0), torch.inf)
+        zero = borders.new_zeros(())
+        density[..., 0] = probs[..., 0] * left.log_prob(zero).exp()
+        density[..., -1] = probs[..., -1] * right.log_prob(zero).exp()
+        return locations[density.argmax(dim=-1)]
+
+    def _negative_log_density(self, logits: torch.Tensor, y: torch.Tensor):
+        """Share the density between training and read-only PDF evaluation."""
+        assert self.num_bars > 1 and logits.shape[-1] == self.num_bars
+        dtype = torch.promote_types(torch.promote_types(logits.dtype, self.borders.dtype), torch.float32)
+        dtype = torch.promote_types(dtype, y.dtype)
+        borders = self.borders.to(device=logits.device, dtype=dtype)
+        y = y.to(borders).reshape(logits.shape[:-1]).clone()
+        ignored = self.ignore_init(y)
+        idx = (torch.searchsorted(borders, y) - 1).clamp(0, self.num_bars - 1)
+        log_mass = logits.log_softmax(-1, dtype=dtype).gather(-1, idx.unsqueeze(-1)).squeeze(-1)
+
+        widths = borders.diff()
+        left = self.halfnormal_with_p_weight_before(widths[0])
+        right = self.halfnormal_with_p_weight_before(widths[-1])
+        log_density = -widths[idx].log()
+        log_density = torch.where(idx == 0, left.log_prob((borders[1] - y).clamp_min(0)), log_density)
+        log_density = torch.where(idx == self.num_bars - 1,
+                                  right.log_prob((y - borders[-2]).clamp_min(0)), log_density)
+        return -(log_mass + log_density).masked_fill(ignored, 0), idx, ignored
 
     @override
     def forward(
@@ -490,89 +579,27 @@ class FullSupportBarDistribution(BarDistribution):
         y: torch.Tensor,
         mean_prediction_logits: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        """Returns the negative log density (the _loss_).
-
-        y: T x B, logits: T x B x self.num_bars.
-
-        :param logits: Tensor of shape T x B x self.num_bars
-        :param y: Tensor of shape T x B
-        :param mean_prediction_logits:
-        :return:
-        """
-        assert self.num_bars > 1
-        y = y.clone().view(*logits.shape[:-1])  # no trailing one dimension
-        ignore_loss_mask = self.ignore_init(y)  # alters y
-        target_sample = self.map_to_bucket_idx(y)  # shape: T x B (same as y)
-        target_sample.clamp_(0, self.num_bars - 1)
-
-        assert (
-            logits.shape[-1] == self.num_bars
-        ), f"{logits.shape[-1]} vs {self.num_bars}"
-        assert (target_sample >= 0).all()
-        assert (
-            target_sample < self.num_bars
-        ).all(), f"y {y} not in support set for borders (min_y, max_y) {self.borders}"
-        last_dim = logits.shape[-1]
-        assert last_dim == self.num_bars, f"{last_dim} vs {self.num_bars}"
-        # ignore all position with nan values
-
-        scaled_bucket_log_probs = self.compute_scaled_log_probs(logits)
-
-        assert len(scaled_bucket_log_probs) == len(target_sample), (
-            len(scaled_bucket_log_probs),
-            len(target_sample),
-        )
-        log_probs = scaled_bucket_log_probs.gather(
-            -1,
-            target_sample.unsqueeze(-1),
-        ).squeeze(-1)
-
-        side_normals = (
-            self.halfnormal_with_p_weight_before(self.bucket_widths[0]),
-            self.halfnormal_with_p_weight_before(self.bucket_widths[-1]),
-        )
-
-        log_probs[target_sample == 0] += side_normals[0].log_prob(
-            (self.borders[1] - y[target_sample == 0]).clamp(min=0.00000001),
-        ) + torch.log(self.bucket_widths[0])
-        log_probs[target_sample == self.num_bars - 1] += side_normals[1].log_prob(
-            (y[target_sample == self.num_bars - 1] - self.borders[-2]).clamp(
-                min=0.00000001,
-            ),
-        ) + torch.log(self.bucket_widths[-1])
-
-        nll_loss = -log_probs
-
-        if mean_prediction_logits is not None:  # TO BE REMOVED AFTER BO PAPER IS DONE
-            assert (
-                not ignore_loss_mask.any()
-            ), "Ignoring examples is not implemented with mean pred."
-            if not torch.is_grad_enabled():
-                pass
-            nll_loss = torch.cat(
-                (nll_loss, self.mean_loss(logits, mean_prediction_logits)),
-                0,
-            )
-
-        if ignore_loss_mask.any():
-            nll_loss[ignore_loss_mask] = 0.0
-
-        # TODO: Check with samuel whether to keep
-        self.losses_per_bucket += (
-            torch.scatter(
-                self.losses_per_bucket,
-                0,
-                target_sample[~ignore_loss_mask].flatten(),
-                nll_loss[~ignore_loss_mask].flatten().detach(),
-            )
-            / target_sample[~ignore_loss_mask].numel()
-        )
-
-        return nll_loss
+        """Negative log density for each target, with optional mean prediction loss."""
+        loss, idx, ignored = self._negative_log_density(logits, y)
+        if self.training:
+            # Count repeated bins separately. Only the diagnostic buffer uses
+            # its own dtype, leaving the loss and its gradients in working precision.
+            valid = ~ignored
+            values = loss.detach()[valid]
+            if values.numel():
+                self.losses_per_bucket.scatter_add_(
+                    0, idx[valid].to(self.losses_per_bucket.device),
+                    (values / values.numel()).to(self.losses_per_bucket),
+                )
+        if mean_prediction_logits is not None:
+            assert not ignored.any(), "Ignoring examples is not implemented with mean pred."
+            loss = torch.cat((loss, self.mean_loss(logits, mean_prediction_logits)), 0)
+        return loss
 
     def pdf(self, logits: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
-        """Probability density function at y."""
-        return torch.exp(self.forward(logits, y))
+        """Probability density at y without modifying training statistics."""
+        loss, _, _ = self._negative_log_density(logits, y)
+        return torch.exp(-loss)
 
     def sample(self, logits: torch.Tensor, t: float = 1.0) -> torch.Tensor:
         """Samples values from the distribution.
@@ -586,15 +613,11 @@ class FullSupportBarDistribution(BarDistribution):
 
     @override
     def mean(self, logits: torch.Tensor) -> torch.Tensor:
-        bucket_means = self.borders[:-1] + self.bucket_widths / 2
-        p = torch.softmax(logits, -1)
-        side_normals = (
-            self.halfnormal_with_p_weight_before(self.bucket_widths[0]),
-            self.halfnormal_with_p_weight_before(self.bucket_widths[-1]),
-        )
-        bucket_means[0] = -side_normals[0].mean + self.borders[1]
-        bucket_means[-1] = side_normals[1].mean + self.borders[-2]
-        return p @ bucket_means.to(logits.device).type(logits.dtype)
+        p, borders, left, right = self._inputs(logits)
+        bucket_means = borders[:-1] + borders.diff() / 2
+        bucket_means[0] = borders[1] - left.mean
+        bucket_means[-1] = borders[-2] + right.mean
+        return p @ bucket_means
 
     @override
     def mean_of_square(self, logits: torch.Tensor) -> torch.Tensor:
@@ -603,26 +626,16 @@ class FullSupportBarDistribution(BarDistribution):
         Args:
             logits: Output of the model.
         """
-        left_borders = self.borders[:-1]
-        right_borders = self.borders[1:]
+        p, borders, left, right = self._inputs(logits)
+        left_borders = borders[:-1]
+        right_borders = borders[1:]
         bucket_mean_of_square = (
             left_borders.square()
             + right_borders.square()
             + left_borders * right_borders
         ) / 3.0
-        side_normals = (
-            self.halfnormal_with_p_weight_before(self.bucket_widths[0]),
-            self.halfnormal_with_p_weight_before(self.bucket_widths[-1]),
-        )
-        bucket_mean_of_square[0] = (
-            side_normals[0].variance
-            + (-side_normals[0].mean + self.borders[1]).square()
-        )
-        bucket_mean_of_square[-1] = (
-            side_normals[1].variance
-            + (side_normals[1].variance + self.borders[-2]).square()
-        )
-        p = torch.softmax(logits, -1)
+        bucket_mean_of_square[0] = left.variance + (borders[1] - left.mean).square()
+        bucket_mean_of_square[-1] = right.variance + (borders[-2] + right.mean).square()
         return p @ bucket_mean_of_square
 
     @override

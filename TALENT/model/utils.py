@@ -35,11 +35,18 @@ def check_softmax(logits, *, model_type=None):
     if logits.ndim == 1 or (logits.ndim == 2 and logits.shape[1] == 1):
         return standardize_predict_proba(logits, OutputType.LOGITS, is_regression=False)
 
-    if np.any((logits < 0) | (logits > 1)) or (not np.allclose(logits.sum(axis=-1), 1, atol=1e-5)):
+    # Use at least FP32 for softmax, retaining the input precision when
+    # deciding whether the caller already supplied probabilities.
+    half_precision = logits.dtype == np.float16
+    if half_precision:
+        logits = logits.astype(np.float32)
+    tolerance = np.finfo(np.float16).eps if half_precision else 1e-5
+    if np.any((logits < 0) | (logits > 1)) or not np.allclose(logits.sum(axis=-1), 1, atol=tolerance):
         exps = np.exp(logits - np.max(logits, axis=1, keepdims=True))  # stabilize by subtracting max
         return exps / np.sum(exps, axis=1, keepdims=True)
-    else:
-        return logits
+    if half_precision:
+        return standardize_predict_proba(logits, OutputType.PROBABILITIES, is_regression=False)
+    return logits
 
 
 def probability_nll(probabilities, labels):
@@ -303,12 +310,12 @@ def sample_parameters(trial, space, base_config):
 
                 for x in args:
                     assert x % n_heads == 0
-                result[label] = trial.suggest_int('d_token', *args, n_heads)  # type: ignore[code]
+                result[label] = trial.suggest_int('d_token', *args, step=n_heads)
 
             elif distribution in ['$d_ffn_factor', '$d_hidden_factor']:
                 if base_config['model']['activation'].endswith('glu'):
                     args = (args[0] * 2 / 3, args[1] * 2 / 3)
-                result[label] = trial.suggest_float('d_ffn_factor', *args)
+                result[label] = trial.suggest_float(label, *args)
 
             else:
                 result[label] = suggest(distribution, label, *args)
@@ -657,6 +664,8 @@ def show_results(args, info, metric_name, loss_list, results_list, time_list):
 
 
 def validate_hpo_budget(args):
+    if not isinstance(getattr(args, "require_complete_trials", False), bool):
+        raise ValueError("require_complete_trials must be a boolean")
     budget = args.n_trials
     if isinstance(budget, bool) or not isinstance(budget, Integral) or budget < 1:
         raise ValueError("n_trials must be a positive integer")
@@ -667,6 +676,21 @@ def validate_hpo_budget(args):
     ):
         raise ValueError("hpo_timeout must be a finite positive number of seconds")
     return timeout
+
+
+def completed_trials(study, args):
+    """Enforce an optional full budget before accepting a study's best configuration."""
+    from optuna.trial import TrialState
+
+    complete = study.get_trials(deepcopy=False, states=(TrialState.COMPLETE,))
+    if getattr(args, "require_complete_trials", False):
+        count = sum(t.value is not None and isfinite(t.value) for t in complete)
+        if count != args.n_trials or count != len(complete):
+            raise RuntimeError(
+                f"{args.model_type}: {count} of {args.n_trials} required trials produced finite scores. "
+                "Check trial errors and the search time limit before retrying."
+            )
+    return complete
 
 
 def _prepare_tuning_config(config, space):
@@ -716,7 +740,15 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     import optuna.trial
     from TALENT.benchmark.measurement import elapsed_call
     from TALENT.benchmark.scoring import Scorer
+    from TALENT.model.method_registry import Architecture, get_method_spec
+    spec = get_method_spec(args.model_type)
+    if not spec.supports_hpo:
+        raise ValueError(f"Method {args.model_type!r} does not support HPO. Disable tuning.")
     timeout = validate_hpo_budget(args)
+    if getattr(args, "require_complete_trials", False) and spec.architecture == Architecture.DEEP:
+        epochs = getattr(args, "max_epoch", 1)
+        if isinstance(epochs, bool) or not isinstance(epochs, Integral) or epochs < 1:
+            raise ValueError("Strict tuning requires a positive integer max_epoch for deep models")
     args.hpo_time = 0.0
     from TALENT.model.lib.tuning_metric import (
         validate_tune_metric, assert_tune_metric_supported, resolve_tune_metric,
@@ -932,6 +964,9 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
     def objective(trial):
         config = sample_config(trial)
         trial.set_user_attr("config", config)
+        if getattr(args, "require_complete_trials", False):
+            # The single-split search reuses the adapter across candidates.
+            method.trlog["best_res"] = float("nan")
         method.fit(train_val_data, info, train=True, config=config)
         score = float(method.trlog['best_res'])
         if not np.isfinite(score):
@@ -939,7 +974,9 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
         return score
 
     benchmark_search = persist or score_candidate is not None or isinstance(tune_metric, Scorer)
-    if not benchmark_search and osp.exists(tuned_config_path) and args.retune == False:
+    # A cached best configuration alone cannot certify the number of successful trials.
+    reuse_config = not benchmark_search and not getattr(args, "require_complete_trials", False)
+    if reuse_config and osp.exists(tuned_config_path) and not args.retune:
         with open(tuned_config_path, 'rb') as fp:
             args.config = json.load(fp)
     else:
@@ -973,7 +1010,7 @@ def tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candid
             n_trials=args.n_trials, timeout=timeout, catch=(Exception,),
             show_progress_bar=True,
         )
-        if not study.get_trials(deepcopy=False, states=(optuna.trial.TrialState.COMPLETE,)):
+        if not completed_trials(study, args):
             raise RuntimeError(f"No Optuna trial completed successfully for {args.model_type}")
         print('Best Hyper-Parameters')
         args.config = study.best_trial.user_attrs["config"]

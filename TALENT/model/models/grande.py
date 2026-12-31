@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -6,6 +8,19 @@ import category_encoders as ce
 import sklearn
 
 class GRANDE(nn.Module):
+    _version = 2
+
+    def _load_from_state_dict(self, state_dict, prefix, local_metadata, *args):
+        key = prefix + "features_by_estimator"
+        if key not in state_dict and local_metadata.get("version", 1) < 2:
+            warnings.warn(
+                "Legacy GRANDE checkpoint has no feature indices. Reusing the current "
+                "mapping requires the original initialization to reproduce predictions.",
+                UserWarning, stacklevel=2,
+            )
+            state_dict[key] = self.features_by_estimator
+        super()._load_from_state_dict(state_dict, prefix, local_metadata, *args)
+
     def __init__(self, *, batch_size, task_type, **args):
         super(GRANDE, self).__init__()
         self.set_params(**args)
@@ -28,23 +43,24 @@ class GRANDE(nn.Module):
 
         split_index_array = self.entmax15(self.split_index_array)
 
-        split_index_array = split_index_array - (split_index_array - nn.functional.one_hot(torch.argmax(split_index_array, dim=-1), num_classes=split_index_array.shape[-1]).double())
-        X_estimator = X_estimator.double()
-        split_index_array = split_index_array.to(inputs.device)
-        
-        
-        
+        # Hard splits in the forward pass, soft gradients in the backward pass.
+        hard_index = nn.functional.one_hot(
+            split_index_array.argmax(dim=-1), num_classes=split_index_array.shape[-1]
+        ).to(split_index_array)
+        split_index_array = split_index_array + (hard_index - split_index_array).detach()
+        X_estimator = X_estimator.to(split_index_array)
+
         s1_sum = torch.einsum("ein,ein->ei", self.split_values, split_index_array)
         s2_sum = torch.einsum("ben,ein->bei", X_estimator, split_index_array)
 
         node_result = (torch.nn.functional.softsign(s1_sum - s2_sum) + 1) / 2
-        node_result_corrected = node_result - (node_result - torch.round(node_result))
+        node_result_corrected = node_result + (node_result.round() - node_result).detach()
 
         node_result_extended = node_result_corrected[:, :, self.internal_node_index_list]
         
         
         
-        self.path_identifier_list = self.path_identifier_list.to(inputs.device)
+        self.path_identifier_list = self.path_identifier_list.to(node_result)
         p = torch.prod(((1 - self.path_identifier_list) * node_result_extended + self.path_identifier_list * (1 - node_result_extended)), dim=3)
 
         estimator_weights_leaf = torch.einsum("el,bel->be", self.estimator_weights, p)
@@ -118,7 +134,12 @@ class GRANDE(nn.Module):
                 indices = [np.random.choice(self.batch_size, size=self.subset_size, replace=False) for _ in range(self.n_estimators)]
                 self.data_select = torch.tensor(indices)
 
-        self.features_by_estimator = torch.tensor([np.random.choice(self.number_of_variables, size=self.selected_variables, replace=False) for _ in range(self.n_estimators)])
+        # Feature choices are part of the learned splits at inference time.
+        features = np.stack([
+            np.random.choice(self.number_of_variables, size=self.selected_variables, replace=False)
+            for _ in range(self.n_estimators)
+        ])
+        self.register_buffer("features_by_estimator", torch.as_tensor(features, dtype=torch.long))
 
         self.path_identifier_list = []
         self.internal_node_index_list = []

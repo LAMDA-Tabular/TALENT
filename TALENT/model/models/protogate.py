@@ -119,11 +119,11 @@ class HybridSort(torch.nn.Module):
         bsize = scores.size()[0]
         dim = scores.size()[1]
         device = scores.device
-        one = torch.DoubleTensor(dim, 1).fill_(1).to(device)
+        one = scores.new_ones(dim, 1)
 
         A_scores = torch.abs(scores - scores.permute(0, 2, 1))
         B = torch.matmul(A_scores, torch.matmul(one, torch.transpose(one, 0, 1)))
-        scaling = (dim + 1 - 2 * (torch.arange(dim) + 1)).type(torch.DoubleTensor).to(device)
+        scaling = dim + 1 - 2 * torch.arange(1, dim + 1, device=device, dtype=scores.dtype)
         C = torch.matmul(scores, scaling.unsqueeze(0))
 
         P_max = (C - B).permute(0, 2, 1)

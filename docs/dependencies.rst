@@ -33,7 +33,7 @@ Some methods in TALENT require additional dependencies for specific tasks. If yo
   - ``tabicl_v2``: ``pip install -U 'tabicl>=2.0.0'``
   - ``tabdpt_v1_3``: ``pip install "tabdpt==1.3.*"``. For ``tabdpt``: ``pip install -U tabdpt``
   - ``tabfm``: ``pip install -U "tabfm[pytorch]"``
-  - ``causilo``: ``pip install -U causilo`` (PyTorch >= 2.13)
+  - ``causilo``, ``causilo_v1_0``, ``causilo_v1_5``: ``pip install -U causilo`` (PyTorch >= 2.13). Version 1.5 requires ``causilo>=1.5.0``.
   - ``kumo_tabular``: ``pip install git+https://github.com/NVIDIA/structured-data-models.git`` (Python >= 3.11)
   - ``tabldm``: ``pip install git+https://github.com/xiaomi-research/xiaomi-tabldm.git``
   - ``exaone_tabular``: ``pip install "exaonetabular @ git+https://github.com/LGAI-Research/EXAONE-Tabular.git"`` (Python >= 3.11)
@@ -88,5 +88,12 @@ To install the necessary dependencies for TALENT, you can use the following comm
 ==========================
 Additional Notes
 ==========================
+
+The optional scripts in ``visualization/`` read Excel workbooks. Install
+``matplotlib``, ``networkx`` and ``openpyxl`` to run them. The critical
+difference script expects a ``Dataset`` column and one accuracy column
+per method. It pairs observations by dataset and compares methods with
+complete coverage. The average-rank example expects losses, with lower
+values ranked first.
 
 Ensure that your Python version is compatible with the dependencies listed above. TALENT is tested with **Python 3.10** and requires **PyTorch >= 2.8** (see ``pyproject.toml``).

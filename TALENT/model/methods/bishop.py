@@ -21,3 +21,6 @@ class BiSHopMethod(Method):
             self.model.float()
         else:
             self.model.double()
+        if self.d_in:
+            # Recompute from the training split on fit and checkpoint replay.
+            self.model.get_bins(self.N['train'])

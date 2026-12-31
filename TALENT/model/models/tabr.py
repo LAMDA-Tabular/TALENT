@@ -212,13 +212,15 @@ class TabR(nn.Module):
         if context_size < 1:
             raise ValueError("TabR requires at least one eligible context neighbour per query")
         with torch.no_grad():
-            if self.search_index is None:
-                self.search_index = (
-                    faiss.GpuIndexFlatL2(faiss.StandardGpuResources(), d_main)
-                    if device.type == 'cuda'
-                    else faiss.IndexFlatL2(d_main)
-                )
-                
+            if self.search_index is None or getattr(self, "_index_device", None) != device:
+                if device.type == "cuda":
+                    config = faiss.GpuIndexFlatConfig()
+                    config.device = device.index
+                    self.search_index = faiss.GpuIndexFlatL2(faiss.StandardGpuResources(), d_main, config)
+                else:
+                    self.search_index = faiss.IndexFlatL2(d_main)
+                self._index_device = device
+
             # Updating the index is much faster than creating a new one.
             self.search_index.reset()
             # print(candidate_k)

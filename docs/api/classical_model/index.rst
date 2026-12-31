@@ -57,7 +57,7 @@ Usage Example
 
 .. code-block:: python
 
-    from TALENT.model.classical_methods import SvmMethod
+    from TALENT.model.classical_methods.svm import SvmMethod
     
     # Initialize the model
     svm = SvmMethod(args, is_regression=False)

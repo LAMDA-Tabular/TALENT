@@ -119,7 +119,7 @@ class LimiXPredictor:
                 pipeline.append(
                     InferenceAttentionMap(model_path, retrieval_config["calculate_feature_attention"],
                                           retrieval_config["calculate_sample_attention"]))
-                pipeline.append(SubSampleData(retrieval_config["subsample_type"], retrieval_config["use_type"]))
+                pipeline.append(self._retrieval_step(retrieval_config, pipeline[-1]))
             pipeline.append(FilterValidFeatures())
             pipeline.append(RebalanceFeatureDistribution(**inference_config_item['RebalanceFeatureDistribution']))
             pipeline.append(CategoricalFeatureEncoder(**inference_config_item['CategoricalFeatureEncoder']))
@@ -139,9 +139,21 @@ class LimiXPredictor:
                 pipeline.append(
                     InferenceAttentionMap(model_path, retrieval_config["calculate_feature_attention"],
                                           retrieval_config["calculate_sample_attention"]))
-                pipeline.append(SubSampleData(retrieval_config["subsample_type"], retrieval_config["use_type"]))
+                pipeline.append(self._retrieval_step(retrieval_config, pipeline[-1]))
             self.preprocess_pipelines.append(pipeline)
 
+
+    @staticmethod
+    def _retrieval_step(config, attention):
+        group_size = attention.model.features_per_group if config["subsample_type"] == "feature" else 1
+        return SubSampleData(config["subsample_type"], config["use_type"], features_per_group=group_size)
+
+    def _steps_with_seeds(self, id_pipe, pipe):
+        # Retrieval can precede or follow the four seeded preprocessing steps.
+        start = id_pipe * self.preprocess_num
+        seeds = iter(self.seeds[start:start + self.preprocess_num])
+        for step in pipe:
+            yield step, None if isinstance(step, (InferenceAttentionMap, SubSampleData)) else next(seeds)
 
     def _check_n_features(self, X, reset):
         """Check whether the number of features matches the previous evaluation"""
@@ -282,13 +294,13 @@ class LimiXPredictor:
             x_ = x.copy()
             y_ = self.class_permutations[id_pipe][y.copy()]
             categorical_idx_ = categorical_idx.copy()
-            for id_step, step in enumerate(pipe):
+            for step, seed in self._steps_with_seeds(id_pipe, pipe):
                 if isinstance(step, RebalanceFeatureDistribution):
                     x_train_ = x_[:len(y_train)]
                     x_test_ = x_[len(y_train):]
                     if x_train_.shape[1] != x_test_.shape[1]:
                         x_test_ = x_test_[:, :x_train_.shape[1]]
-                    x_train_, categorical_idx_ = step.fit_transform(x_train_, categorical_idx_, self.seeds[id_pipe*self.preprocess_num+id_step])
+                    x_train_, categorical_idx_ = step.fit_transform(x_train_, categorical_idx_, seed)
                     x_test_, categorical_idx_ = step.transform(x_test_)
                     x_ = np.concatenate([x_train_, x_test_], axis=0)
                 elif isinstance(step, InferenceAttentionMap):
@@ -308,8 +320,7 @@ class LimiXPredictor:
                     else:
                         attention_score = step.transform(torch.from_numpy(x_[len(y_train):]).float())
                 else:
-                    x_, categorical_idx_ = step.fit_transform(x_, categorical_idx_, self.seeds[id_pipe*self.preprocess_num+id_step])
-                    # print(f"step {id_step} categorical_idx_ {categorical_idx_}")
+                    x_, categorical_idx_ = step.fit_transform(x_, categorical_idx_, seed)
             
             x_ = torch.from_numpy(x_[:, :]).float().to(self.device)
             y_ = torch.from_numpy(y_).float().to(self.device)
@@ -319,8 +330,7 @@ class LimiXPredictor:
                     self.inference_config[id_pipe]["retrieval_config"]["subsample_type"] == "sample":
                 inference = InferenceResultWithRetrieval(model=self.model,
                                                          sample_selection_type="AM")
-                output = inference.inference(x_[:len(y_train)].squeeze(), y_.squeeze(),
-                                             x_[len(y_train):].squeeze(),
+                output = inference.inference(x_[:len(y_train)], y_.reshape(-1), x_[len(y_train):],
                                              attention_score=attention_score,
                                              retrieval_len=self.inference_config[id_pipe]["retrieval_config"][
                                                  "subsample_ratio"],
@@ -336,7 +346,7 @@ class LimiXPredictor:
             elif self.inference_with_DDP:
                 inference = InferenceResultWithRetrieval(model=self.model,
                                                          sample_selection_type="DDP")
-                output = inference.inference(x_[:len(y_train)].squeeze(1), y_, x_[len(y_train):].squeeze(1),
+                output = inference.inference(x_[:len(y_train)], y_.reshape(-1), x_[len(y_train):],
                                              task_type="cls")
                 if self.softmax_temperature != 1:
                     output = (output[:, :self.n_classes].float() / self.softmax_temperature)
@@ -345,7 +355,8 @@ class LimiXPredictor:
                 outputs.append(output)
             else:
                 self.model.to(self.device)
-                with(torch.autocast(device_type='cuda', enabled=self.mix_precision), torch.inference_mode()):
+                with (torch.autocast(device_type='cuda', enabled=self.mix_precision and torch.device(self.device).type == 'cuda'),
+                      torch.inference_mode()):
                     x_=x_.unsqueeze(0)
                     y_ = y_.unsqueeze(0)
                     output=self.model(x=x_, y=y_, eval_pos=y_.shape[1], task_type='cls')
@@ -483,13 +494,13 @@ class LimiXPredictor:
             x_ = x.copy()
             y_ = y_train.copy()
             categorical_idx_ = categorical_idx.copy()
-            for id_step, step in enumerate(pipe):
+            for step, seed in self._steps_with_seeds(id_pipe, pipe):
                 if isinstance(step, RebalanceFeatureDistribution):
                     x_train_ = x_[:len(y_train)]
                     x_test_ = x_[len(y_train):]
                     if x_train_.shape[1] != x_test_.shape[1]:
                         x_test_ = x_test_[:, :x_train_.shape[1]]
-                    x_train_, categorical_idx_ = step.fit_transform(x_train_, categorical_idx_, self.seeds[id_pipe*self.preprocess_num+id_step])
+                    x_train_, categorical_idx_ = step.fit_transform(x_train_, categorical_idx_, seed)
                     x_test_, categorical_idx_ = step.transform(x_test_)
                     x_ = np.concatenate([x_train_, x_test_], axis=0)
                 elif isinstance(step, InferenceAttentionMap):
@@ -497,7 +508,7 @@ class LimiXPredictor:
                     feature_attention_score, sample_attention_score = step.inference(X_train=x_[:len(y_train)],
                                                                                      y_train=y_train,
                                                                                      X_test=x_[len(y_train):],
-                                                                                     cat_ix=categorical_idx_,task_type="reg")
+                                                                                     task_type="reg")
                     
                 elif isinstance(step, SubSampleData):
                     step.fit(torch.from_numpy(x_[:len(y_train)]), torch.from_numpy(y_train),
@@ -510,7 +521,7 @@ class LimiXPredictor:
                     else:
                         attention_score = step.transform(torch.from_numpy(x_[len(y_train):]).float())
                 else:
-                    x_, categorical_idx_ = step.fit_transform(x_, categorical_idx_, self.seeds[id_pipe*self.preprocess_num+id_step])
+                    x_, categorical_idx_ = step.fit_transform(x_, categorical_idx_, seed)
             
             x_ = torch.from_numpy(x_[:, :]).float().to(self.device)
             y_ = torch.from_numpy(y_).float().to(self.device)
@@ -520,8 +531,7 @@ class LimiXPredictor:
                     self.inference_config[id_pipe]["retrieval_config"]["subsample_type"] == "sample":
                 inference = InferenceResultWithRetrieval(model=self.model,
                                                          sample_selection_type="AM")
-                output = inference.inference(x_[:len(y_train)].squeeze(), y_.squeeze(),
-                                             x_[len(y_train):].squeeze(),
+                output = inference.inference(x_[:len(y_train)], y_.reshape(-1), x_[len(y_train):],
                                              attention_score=attention_score,
                                              retrieval_len=self.inference_config[id_pipe]["retrieval_config"][
                                                  "subsample_ratio"], task_type="reg")
@@ -529,12 +539,13 @@ class LimiXPredictor:
             elif self.inference_with_DDP:
                 inference = InferenceResultWithRetrieval(model=self.model,
                                                          sample_selection_type="DDP")
-                output = inference.inference(x_[:len(y_train)].squeeze(1), y_, x_[len(y_train):].squeeze(1),
+                output = inference.inference(x_[:len(y_train)], y_.reshape(-1), x_[len(y_train):],
                                              task_type="reg")
                 outputs.append(output)
             else:
                 self.model.to(self.device)
-                with(torch.autocast(device_type='cuda', enabled=self.mix_precision), torch.inference_mode()):
+                with (torch.autocast(device_type='cuda', enabled=self.mix_precision and torch.device(self.device).type == 'cuda'),
+                      torch.inference_mode()):
                     x_=x_.unsqueeze(0)
                     y_ = y_.unsqueeze(0)
 
@@ -548,7 +559,7 @@ class LimiXPredictor:
                     output = output['reg_output']
 
                 output = output if isinstance(output, dict) else output.squeeze(0)
-            outputs.append(output)
+                outputs.append(output)
             
         output = torch.stack(outputs).squeeze(2).mean(dim=0)
         mask_prediction = np.stack(mask_predictions).mean(axis=0) if mask_predictions != [] else None

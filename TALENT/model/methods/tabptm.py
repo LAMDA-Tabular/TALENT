@@ -43,16 +43,20 @@ class TabPTMMethod(Method):
             if self.is_regression:
                 self.criterion = F.mse_loss
                 self.d_out = 1
-                self.centers = prepare_meta_feature_regression(self.N, self.y, self.args)
+                self.centers, indices = prepare_meta_feature_regression(
+                    self.N, self.y, self.args, return_indices=True
+                )
+                self.center_indices = torch.as_tensor(indices, device=self.args.device)
                 mi = mutual_info_regression(self.N['train'], self.y['train'])
-                mi = mi / mi.sum()
+                mi = mi / mi.sum() if mi.sum() else np.full_like(mi, 1 / len(mi))
                 self.mi = torch.from_numpy(mi).double().to(self.args.device)
             else:
                 self.criterion = F.cross_entropy
                 self.d_out = len(np.unique(self.y['train']))
-                self.centers = prepare_meta_feature(self.N, self.y, self.args)
+                self.centers, indices = prepare_meta_feature(self.N, self.y, self.args, return_indices=True)
+                self.center_indices = [torch.as_tensor(ids, device=self.args.device) for ids in indices]
                 mi = mutual_info_classif(self.N['train'], self.y['train'])
-                mi = mi / mi.sum()
+                mi = mi / mi.sum() if mi.sum() else np.full_like(mi, 1 / len(mi))
                 self.mi = torch.from_numpy(mi).double().to(self.args.device)
             print("mutual information weights: ", self.mi)
 
@@ -66,7 +70,7 @@ class TabPTMMethod(Method):
             self.centers = [
                 torch.as_tensor(c, dtype=torch.float64, device=self.args.device) for c in self.centers
             ]
-            trainset = TabPTMData(self.D, self.N, self.y, self.y_info, 'train')
+            trainset = TabPTMData(self.D, self.N, self.y, self.y_info, 'train', return_index=True)
             valset = TabPTMData(self.D, self.N, self.y, self.y_info, 'val')
             self.train_loader = DataLoader(dataset=trainset, batch_size=self.args.batch_size, shuffle=True, num_workers=0)        
             self.val_loader = DataLoader(dataset=valset, batch_size=2048, shuffle=False, num_workers=0) 
@@ -192,15 +196,28 @@ class TabPTMMethod(Method):
         return vl, vres, metric_name, test_logit
 
 
-    def bray_curtis_dist(self, X, centers_c, weights = None):
-        if weights != None:
-            weighted_numerator = torch.sum(weights[None, None, :] * torch.abs(X[:, None, :] - centers_c[None, :, :]), dim=-1)
-            weighted_denominator = torch.sum(weights[None, None, :] * torch.abs(X[:, None, :] + centers_c[None, :, :]), dim=-1)
-            return weighted_numerator / weighted_denominator
-        else:
-            numerator = torch.sum(torch.abs(X[:, None, :] - centers_c[None, :, :]), dim=-1)
-            denominator = torch.sum(torch.abs(X[:, None, :] + centers_c[None, :, :]), dim=-1)
-            return numerator / denominator
+    @staticmethod
+    def _bray_curtis_ratios(X, centers_c, weights):
+        def norm(values):
+            values = values.abs()
+            return (values if weights is None else values * weights).sum(dim=-1)
+
+        numerator = norm(X[:, None, :] - centers_c[None, :, :])
+        denominator = norm(X[:, None, :] + centers_c[None, :, :])
+        # Zero vectors coincide. Keep opposite vectors unbounded until
+        # all candidates for this query can be compared on the same scale.
+        zero = denominator == 0
+        distances = numerator.masked_fill(zero, 0) / denominator.masked_fill(zero, 1)
+        return distances.masked_fill(zero & (numerator > 0), torch.inf)
+
+    @staticmethod
+    def _finite_bray_curtis(distances, dim=1):
+        unbounded = distances.isposinf()
+        largest = distances.masked_fill(unbounded, 0).amax(dim=dim, keepdim=True)
+        return torch.where(unbounded, largest + 1, distances)
+
+    def bray_curtis_dist(self, X, centers_c, weights=None):
+        return self._finite_bray_curtis(self._bray_curtis_ratios(X, centers_c, weights))
 
     def canberra_dist(self, X, centers_c, weights = None):
         if weights != None:
@@ -212,7 +229,7 @@ class TabPTMMethod(Method):
             denominator = torch.abs(X[:, None, :]) + torch.abs(centers_c[None, :, :])
             return torch.sum(numerator / denominator, dim=-1)
     
-    def get_meta_feature_regression(self, X, y=None, is_training=False):
+    def get_meta_feature_regression(self, X, y=None, is_training=False, *, row_indices=None):
         distance_list = [self.distance[i:i+3] for i in range(0, len(self.distance), 3)]
         distance_pos_list = []
         label_pos_list = []
@@ -221,6 +238,15 @@ class TabPTMMethod(Method):
         # convert a list of tensor to tensor
         if isinstance(self.centers, list):
             self.centers = torch.stack(self.centers)
+        count = min(numK, len(self.centers))
+        if is_training:
+            if row_indices is None or row_indices.shape != (len(X),):
+                raise ValueError("TabPTM training requires a row index per query")
+            if len(self.centers) < 2:
+                raise ValueError("TabPTM regression training requires at least two centres")
+            # Sampling and minibatch shuffling both change row order. Equal
+            # features (or a zero-weight feature) do not imply equal identity.
+            own_center = row_indices.to(X.device)[:, None] == self.center_indices[None, :]
         for distance_type in distance_list:
             centers_c = self.centers[:,:-1]
             labels_c = self.centers[:,-1]
@@ -238,16 +264,14 @@ class TabPTMMethod(Method):
             elif distance_type == 'can':
                 distance_pos_c = self.canberra_dist(X, centers_c, self.mi)
 
-            count = min(numK + int(is_training), centers_c.shape[0])
-            topk_pos, indices = torch.topk(distance_pos_c, count, largest=False)
             if is_training:
-                if count < 2:
-                    raise ValueError("TabPTM regression training requires at least two centres")
-                # Exclude one matching centre for training queries. Repeat the last
-                # available neighbour when excluding the match leaves too few.
-                skip = (topk_pos[:, :1] < 1e-6).long()
-                positions = torch.arange(min(numK, count), device=X.device) + skip
-                positions = positions.clamp_max(count - 1)
+                distance_pos_c.masked_fill_(own_center, torch.inf)
+            topk_pos, indices = torch.topk(distance_pos_c, count, largest=False)
+            if is_training and count == len(self.centers):
+                # When all centres were requested, replace the excluded last
+                # slot with the farthest eligible neighbour before padding.
+                last = count - 1 - own_center.any(dim=1, keepdim=True).long()
+                positions = torch.minimum(torch.arange(count, device=X.device), last)
                 topk_pos = topk_pos.gather(1, positions)
                 indices = indices.gather(1, positions)
             topk_pos_labels = labels_c[indices]
@@ -269,14 +293,20 @@ class TabPTMMethod(Method):
 
         return X_meta
 
-    def get_meta_feature_allclass(self, X, y=None, is_training=False):
+    def get_meta_feature_allclass(self, X, y=None, is_training=False, *, row_indices=None):
         # get pairwise distance matrix
+        if is_training:
+            if row_indices is None or row_indices.shape != (len(X),):
+                raise ValueError("TabPTM training requires a row index per query")
+            row_indices = row_indices.to(X.device)
         distance_list = [self.distance[i:i+3] for i in range(0, len(self.distance), 3)]
         numK = self.numK
         distance_pos_list = []
+        valid_pos_list = []
 
         for distance_type in distance_list:
             distance_pos_c_list = []
+            valid_pos_c_list = []
             for c_index, centers_c in enumerate(self.centers):
                 if distance_type == 'euc':
                     distance_pos_c = torch.cdist(X * torch.sqrt(self.mi), centers_c * torch.sqrt(self.mi), p=2.0)
@@ -287,61 +317,59 @@ class TabPTMMethod(Method):
                 elif distance_type == 'che':
                     distance_pos_c = torch.cdist(X, centers_c, p=float('inf'))
                 elif distance_type == 'bra':
-                    distance_pos_c = self.bray_curtis_dist(X, centers_c, self.mi)
+                    distance_pos_c = self._bray_curtis_ratios(X, centers_c, self.mi)
                 elif distance_type == 'can':
                     distance_pos_c = self.canberra_dist(X, centers_c, self.mi)
 
-                if is_training:           
-                    topk_pos_c = torch.topk(distance_pos_c, min(numK+1, centers_c.shape[0]), largest=False)[0]
-                    nn_mask_pos = torch.zeros_like(topk_pos_c).masked_fill(torch.unsqueeze(y == c_index, -1), 1)
-                    nn_mask_neg = torch.zeros_like(topk_pos_c).masked_fill(torch.unsqueeze(y != c_index, -1), 1) 
-             
-                    zero_mask = (topk_pos_c[:, 0] < 1e-6)
-                    if zero_mask.any():
-                        topk_pos_c = (topk_pos_c * nn_mask_pos)[:, 1:] + (topk_pos_c * nn_mask_neg)[:, :min(numK, centers_c.shape[0]-1)]
-                    else:
-                        topk_pos_c = (topk_pos_c * nn_mask_pos)[:, :min(numK, centers_c.shape[0]-1)] + (topk_pos_c * nn_mask_neg)[:, :min(numK, centers_c.shape[0]-1)]
-                else:
-                    topk_pos_c = torch.topk(distance_pos_c, min(numK, centers_c.shape[0]), largest=False)[0]
-
-                if topk_pos_c.shape[1] < numK:
-                    num_diff = numK - topk_pos_c.shape[1]
-                    topk_pos_c = torch.cat([topk_pos_c, torch.tile(torch.max(topk_pos_c, axis=1, keepdims=True)[0], [1, num_diff])], axis=-1)
+                count = min(numK + int(is_training), centers_c.shape[0])
+                if count == 0:
+                    raise ValueError("TabPTM needs at least one centre per class")
+                positions = torch.arange(numK, device=X.device).expand(len(X), -1)
+                if is_training:
+                    # Put the query's own centre first, then skip that slot.
+                    # Other rows may be identical or have infinite Bray-Curtis distance.
+                    own = row_indices[:, None] == self.center_indices[c_index][None, :]
+                    distance_pos_c.masked_fill_(own, -torch.inf)
+                    match = own.any(dim=1, keepdim=True)
+                    if count == 1 and match.any():
+                        raise ValueError("TabPTM needs two centres to exclude a training match")
+                    positions = positions + match.long()
+                nearest = distance_pos_c.topk(count, largest=False).values
+                topk_pos_c = nearest.gather(1, positions.clamp_max(count - 1))
 
                 distance_pos_c_list.append(topk_pos_c)
+                valid_pos_c_list.append(positions < count)
 
-            distance_pos_list.append(torch.stack(distance_pos_c_list))
+            candidates = torch.stack(distance_pos_c_list)
+            if distance_type == 'bra':
+                # Bound across classes before redistributing unused quota.
+                candidates = self._finite_bray_curtis(candidates, dim=(0, 2))
+            distance_pos_list.append(candidates)
+            valid_pos_list.append(torch.stack(valid_pos_c_list))
 
         X_meta = torch.stack(distance_pos_list).permute([2, 1, 0, 3]).contiguous()  # num_inst x num_class x len(distance_list) x numK       
 
         batch_size, num_class, num_dist, numK = X_meta.size()
+        valid = torch.stack(valid_pos_list).permute(2, 1, 0, 3)
+        quota = torch.arange(numK, device=X.device) < numK // num_class
         X_meta_dist_list = []
         label_dist_list = []
         for i in range(num_dist):
             X_meta_dist = X_meta[:,:,i,:]
 
-            num_per_subset = numK // num_class
-            remainder = numK % num_class
-            X_meta_new = torch.zeros(batch_size, numK, device=X_meta.device)
-            label_dist = torch.zeros(batch_size, numK, device=X_meta.device)
-            for i in range(num_class):
-                subset = X_meta_dist[:, i, :].topk(num_per_subset, dim=1, largest=False).values
-                start_idx = i * num_per_subset
-                end_idx = start_idx + num_per_subset
-                X_meta_new[:, start_idx:end_idx] = subset
-                label_dist[:, start_idx:end_idx] = i 
+            # Reserve each class's available quota. Redistribute any shortfall
+            # and the remainder to the nearest unused centres across classes.
+            available = valid[:, :, i, :]
+            priority = X_meta_dist.masked_fill(quota, -torch.inf)
+            priority.masked_fill_(~available, torch.inf)
+            indices = priority.flatten(1).topk(numK, largest=False).indices
+            # Only when fewer than K real centres exist, repeat the last one.
+            last = available.sum((1, 2)) - 1
+            slots = torch.minimum(torch.arange(numK, device=X.device), last[:, None])
+            indices = indices.gather(1, slots)
+            X_meta_new = X_meta_dist.flatten(1).gather(1, indices)
+            label_dist = indices // numK
 
-            if remainder > 0:
-                non_zero_values, non_zero_indices = torch.nonzero(X_meta_new).unbind(1)
-                _, min_indices = non_zero_values.topk(remainder, largest=False)
-                
-                selected_indices = non_zero_indices[min_indices]
-                selected_values = X_meta_new[:, selected_indices]
-                X_meta_new[:, -remainder:] = selected_values
-
-                selected_labels = label_dist[:, selected_indices]
-                label_dist[:, -remainder:] = selected_labels
-            
             X_meta_new, sorted_indices = X_meta_new.sort(dim=1)
             label_dist = label_dist.gather(1, sorted_indices)
             X_meta_dist_list.append(X_meta_new)
@@ -349,7 +377,7 @@ class TabPTMMethod(Method):
 
         X_meta = torch.stack(X_meta_dist_list).permute([1, 0, 2]).unsqueeze(1).expand(-1, num_class, -1, -1)
         label = torch.stack(label_dist_list).permute([1, 0, 2]).unsqueeze(1).expand(-1, num_class, -1, -1)
-        mask_tensor = torch.ones_like(label) * -1.0
+        mask_tensor = X_meta.new_full(label.shape, -1.0)
 
         class_ids = torch.arange(num_class, device=label.device).unsqueeze(0).unsqueeze(2).unsqueeze(3)
         mask_tensor[label == class_ids] = 1.0
@@ -359,15 +387,15 @@ class TabPTMMethod(Method):
     def train_epoch(self, epoch):
         self.model.train()
         tl = Averager()
-        for i, (X, y) in enumerate(self.train_loader, 1):
+        for i, (X, y, row_indices) in enumerate(self.train_loader, 1):
             self.train_step = self.train_step + 1
             # get meta-feature
             if self.is_regression:
-                X_meta = self.get_meta_feature_regression(X, y, is_training=True)
+                X_meta = self.get_meta_feature_regression(X, is_training=True, row_indices=row_indices)
                 pred = self.model(X_meta)
                 loss = self.criterion(pred, y.to(pred.dtype).reshape_as(pred))
             else:
-                X_meta = self.get_meta_feature_allclass(X, y, is_training=True)
+                X_meta = self.get_meta_feature_allclass(X, y, is_training=True, row_indices=row_indices)
                 pred = self.model(X_meta)
                 loss = self.criterion(pred, y)
 

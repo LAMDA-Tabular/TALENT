@@ -12,6 +12,8 @@ certifi==2024.7.4
     # via requests
 charset-normalizer==2.1.0
     # via requests
+colorama==0.4.6 ; sys_platform == "win32"
+    # via sphinx on Windows
 docutils==0.17.1
     # via
     #   sphinx

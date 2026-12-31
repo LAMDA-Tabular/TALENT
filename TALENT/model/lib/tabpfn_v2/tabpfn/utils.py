@@ -28,6 +28,7 @@ from .constants import (
 )
 from .model.bar_distribution import FullSupportBarDistribution
 from .model.loading import download_model, load_model
+from TALENT.model.lib.tabpfn_checkpoint import checkpoint_available
 
 from TALENT.model.lib.sklearn_compat import validate_data
 
@@ -42,60 +43,12 @@ if TYPE_CHECKING:
 
 MAXINT_RANDOM_SEED = int(np.iinfo(np.int32).max)
 
-def _repair_borders(borders: np.ndarray, *, inplace: Literal[True]) -> None:
-    # Try to repair a broken transformation of the borders:
-    #   This is needed when a transformation of the ys leads to very extreme values
-    #   in the transformed borders, since the borders spanned a very large range in
-    #   the original space.
-    #   Borders that were transformed to extreme values are all set to the same
-    #   value, the maximum of the transformed borders. Thus probabilities predicted
-    #   in these buckets have no effects. The outhermost border is set to the
-    #   maximum of the transformed borders times 2, so still allow for some weight
-    #   in the long tailed distribution and avoid infinite loss.
-    if inplace is not True:
-        raise NotImplementedError("Only inplace is supported")
 
-    if np.isnan(borders[-1]):
-        nans = np.isnan(borders)
-        largest = borders[~nans].max()
-        borders[nans] = largest
-        borders[-1] = borders[-1] * 2
-
-    if borders[-1] - borders[-2] < 1e-6:
-        borders[-1] = borders[-1] * 1.1
-
-    if borders[0] == borders[1]:
-        borders[0] -= np.abs(borders[0] * 0.1)
-
-
-def _cancel_nan_borders(
-    *,
-    borders: np.ndarray,
-    broken_mask: npt.NDArray[np.bool_],
-) -> tuple[np.ndarray, npt.NDArray[np.bool_]]:
-    # OPTIM: You could do one check at a time
-    # assert it is consecutive areas starting from both ends
-    borders = borders.copy()
-    num_right_borders = (broken_mask[:-1] > broken_mask[1:]).sum()
-    num_left_borders = (broken_mask[1:] > broken_mask[:-1]).sum()
-    assert num_left_borders <= 1
-    assert num_right_borders <= 1
-
-    if num_right_borders:
-        assert bool(broken_mask[0]) is True
-        rightmost_nan_of_left = np.where(broken_mask[:-1] > broken_mask[1:])[0][0] + 1
-        borders[:rightmost_nan_of_left] = borders[rightmost_nan_of_left]
-        borders[0] = borders[1] - 1.0
-
-    if num_left_borders:
-        assert bool(broken_mask[-1]) is True
-        leftmost_nan_of_right = np.where(broken_mask[1:] > broken_mask[:-1])[0][0]
-        borders[leftmost_nan_of_right + 1 :] = borders[leftmost_nan_of_right]
-        borders[-1] = borders[-2] + 1.0
-
-    # logit mask, mask out the nan positions, the borders are 1 more than logits
-    logit_cancel_mask = broken_mask[1:] | broken_mask[:-1]
-    return borders, logit_cancel_mask
+def _balance_probabilities(probabilities: torch.Tensor, class_counts: np.ndarray) -> torch.Tensor:
+    """Remove the empirical training prior after restoring the original class order."""
+    # All encoded classes occur in training. The total count cancels on normalization.
+    adjusted = probabilities / probabilities.new_tensor(class_counts)
+    return adjusted / adjusted.sum(dim=-1, keepdim=True)
 
 
 def infer_device_and_type(device: str | torch.device | None) -> torch.device:
@@ -323,10 +276,10 @@ def load_model_criterion_config(
     print(f"Loading model from {model_path}...")
 
     model_dir.mkdir(parents=True, exist_ok=True)
-    if not model_path.exists():
+    if not checkpoint_available(model_path):
         if not download:
             raise ValueError(
-                f"Model path does not exist and downloading is disabled"
+                f"Model path does not exist or is incomplete and downloading is disabled"
                 f"\nmodel path: {model_path}",
             )
 
@@ -649,16 +602,23 @@ def _map_to_bucket_ix(y: torch.Tensor, borders: torch.Tensor) -> torch.Tensor:
 # However we don't really need the full BarDistribution class and this was
 # put here to make that a bit more obvious in terms of what was going on.
 def _cdf(logits: torch.Tensor, borders: torch.Tensor, ys: torch.Tensor) -> torch.Tensor:
+    # Adjacent cumulative probabilities can round to the same FP16/BF16 value.
+    dtype = torch.promote_types(logits.dtype, torch.float32)
+    dtype = torch.promote_types(dtype, torch.promote_types(borders.dtype, ys.dtype))
+    borders = borders.to(device=logits.device, dtype=dtype)
+    ys = ys.to(device=logits.device, dtype=dtype)
     ys = ys.repeat(logits.shape[:-1] + (1,))
     n_bars = len(borders) - 1
-    y_buckets = _map_to_bucket_ix(ys, borders).clamp(0, n_bars - 1).to(logits.device)
+    y_buckets = _map_to_bucket_ix(ys, borders).clamp(0, n_bars - 1)
 
-    probs = torch.softmax(logits, dim=-1)
+    probs = torch.softmax(logits, dim=-1, dtype=dtype)
     prob_so_far = torch.cumsum(probs, dim=-1) - probs
     prob_left_of_bucket = prob_so_far.gather(index=y_buckets, dim=-1)
 
     bucket_widths = borders[1:] - borders[:-1]
-    share_of_bucket_left = ys - borders[y_buckets] / bucket_widths[y_buckets]
+    # Equal borders represent point masses. Avoid 0/0 at a repeated endpoint.
+    widths = bucket_widths[y_buckets]
+    share_of_bucket_left = (ys - borders[y_buckets]) / widths.masked_fill(widths == 0, 1)
     share_of_bucket_left = share_of_bucket_left.clamp(0.0, 1.0)
 
     prob_in_bucket = probs.gather(index=y_buckets, dim=-1) * share_of_bucket_left
@@ -685,6 +645,9 @@ def translate_probs_across_borders(
     Returns:
         The translated probabilities.
     """
+    # Avoid subtracting nearly equal CDF values when the bins did not move.
+    if frm.device == to.device and torch.equal(frm, to):
+        return logits.softmax(-1, dtype=torch.promote_types(logits.dtype, torch.float32))
     prob_left = _cdf(logits, borders=frm, ys=to)
     prob_left[..., 0] = 0.0
     prob_left[..., -1] = 1.0
@@ -760,27 +723,35 @@ def _transform_borders_one(
     """
     borders_t = target_transform.inverse_transform(borders.reshape(-1, 1)).squeeze()  # type: ignore
 
-    logit_cancel_mask: npt.NDArray[np.bool_] | None = None
+    # Infer direction before repairing invalid tails. Tied borders are common
+    # after quantile transforms and must not change the direction.
+    broken_mask = ~np.isfinite(borders_t)
     if repair_nan_borders_after_transform:
-        broken_mask = (
-            ~np.isfinite(borders_t)
-            | (borders_t > REGRESSION_NAN_BORDER_LIMIT_UPPER)
+        broken_mask |= (
+            (borders_t > REGRESSION_NAN_BORDER_LIMIT_UPPER)
             | (borders_t < REGRESSION_NAN_BORDER_LIMIT_LOWER)
         )
-        if broken_mask.any():
-            borders_t, logit_cancel_mask = _cancel_nan_borders(
-                borders=borders_t,
-                broken_mask=broken_mask,
-            )
+    elif broken_mask.any():
+        raise ValueError("Non-finite target borders with border repair disabled")
 
-    _repair_borders(borders_t, inplace=True)
-
-    reversed_order = np.arange(len(borders_t) - 1, -1, -1)
-    descending_borders = (np.argsort(borders_t) == reversed_order).all()
+    steps = np.diff(borders_t[~broken_mask])
+    descending_borders = bool((steps < 0).any())
+    if descending_borders and (steps > 0).any():
+        raise ValueError("Target transform must produce monotone borders")
     if descending_borders:
-        borders_t = borders_t[::-1]
-        logit_cancel_mask = (
-            logit_cancel_mask[::-1] if logit_cancel_mask is not None else None
-        )
+        borders_t = borders_t[::-1].copy()
+        broken_mask = broken_mask[::-1]
 
+    logit_cancel_mask = None
+    if broken_mask.any():
+        logit_cancel_mask = broken_mask[1:] | broken_mask[:-1]
+        if logit_cancel_mask.all():
+            raise ValueError("No valid probability bins after target transformation")
+        # Only replace masked boundaries. Interpolation also handles missing
+        # interior points, and extends either tail with the nearest valid edge.
+        valid = np.flatnonzero(~broken_mask)
+        borders_t = borders_t.copy()
+        borders_t[broken_mask] = np.interp(
+            np.flatnonzero(broken_mask), valid, borders_t[valid]
+        )
     return logit_cancel_mask, descending_borders, borders_t

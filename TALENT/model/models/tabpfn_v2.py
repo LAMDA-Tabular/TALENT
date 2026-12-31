@@ -29,6 +29,7 @@ from TALENT.model.lib.tabpfn_v2.tabpfn.preprocessing import (
     default_classifier_preprocessor_configs,
 )
 from TALENT.model.lib.tabpfn_v2.tabpfn.utils import (
+    _balance_probabilities,
     _fix_dtypes,
     _get_ordinal_encoder,
     infer_categorical_features,
@@ -204,10 +205,9 @@ class TabPFNClassifier(ClassifierMixin, BaseEstimator):
                 a post-processing step. Set `softmax_temperature=1.0` for no effect.
 
             balance_probabilities:
-                Whether to balance the probabilities based on the class distribution
-                in the training data. This can help to improve predictive performance
-                when the classes are highly imbalanced. This is only applied when
-                predicting during a post-processing step.
+                Divide predicted probabilities by the training class frequencies
+                and renormalize each row. This applies a uniform class prior
+                during prediction only.
 
             average_before_softmax:
                 Only used if `n_estimators > 1`. Whether to average the predictions of
@@ -451,12 +451,9 @@ class TabPFNClassifier(ClassifierMixin, BaseEstimator):
         self.n_features_in_ = n_features_in
 
         # Ensure that the y values are ordinally encoded
-        # TODO(eddiebergman): Ensure the counts here line up with
-        #   the actual classes after label encoder.
-        _, counts = np.unique(y, return_counts=True)
-        self.class_counts_ = counts
         self.label_encoder_ = LabelEncoder()
         y = self.label_encoder_.fit_transform(y)
+        self.class_counts_ = np.bincount(y)
         self.classes_ = self.label_encoder_.classes_  # type: ignore
         self.n_classes_ = len(self.classes_)
 
@@ -566,10 +563,9 @@ class TabPFNClassifier(ClassifierMixin, BaseEstimator):
             # Cut out logits for classes which do not exist
             assert output.ndim == 2
 
+            output = output[:, : self.n_classes_].float()
             if self.softmax_temperature != 1:
-                output = (  # noqa: PLW2901
-                    output[:, : self.n_classes_].float() / self.softmax_temperature
-                )
+                output = output / self.softmax_temperature
 
             # Reverse class permutation if exists
             if config.class_permutation is not None:
@@ -586,9 +582,7 @@ class TabPFNClassifier(ClassifierMixin, BaseEstimator):
             output = torch.stack(outputs).mean(dim=0)
 
         if self.balance_probabilities:
-            class_prob_in_train = self.class_counts_ / self.class_counts_.sum()
-            output = output * torch.Tensor(class_prob_in_train).to(self.device_)
-            output = output / output.sum(dim=-1, keepdim=True)
+            output = _balance_probabilities(output, self.class_counts_)
 
         output = output.float().cpu().numpy()
 
@@ -1176,7 +1170,8 @@ class TabPFNRegressor(RegressorMixin, BaseEstimator):
                     )
                 )
                 if descending_borders:
-                    borders_t = borders_t.flip(-1)  # type: ignore
+                    # The transform already reversed the borders and cancellation mask.
+                    output = output.flip(-1)
 
             borders.append(borders_t)
 

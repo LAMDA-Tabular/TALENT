@@ -57,7 +57,7 @@ TALENT offers the following deep learning models, specifically designed to enhan
 45. `TabPFN-3.5 <https://github.com/PriorLabs/TabPFN>`__: The successor of TabPFN-3 (PriorLabs, Sep 2026) with published maxima of 1M training rows and 20k features. Requires ``pip install -U 'tabpfn>=9.0.0'``; the weights use a non-commercial license.
 46. `Kumo Tabular <https://github.com/NVIDIA/structured-data-models>`__: NVIDIA's tabular foundation model (Sep 2026, small / medium / large) under the commercially usable OpenMDW-1.1 license. Requires Python >= 3.11 and ``pip install git+https://github.com/NVIDIA/structured-data-models.git``.
 47. `Mitra-v2 <https://arxiv.org/abs/2609.04540>`__: The second-generation Mitra (AutoGluon, Sep 2026) for classification and regression (1000-bin distributional head), run zero-shot.
-48. `Causilo <https://github.com/nums-ai/causilo>`__: A tabular foundation model from Nums AI (Sep 2026). Requires ``pip install -U causilo`` (PyTorch >= 2.13); the weights use the non-commercial Causilo License.
+48. `Causilo <https://github.com/nums-ai/causilo>`__: A tabular foundation model from Nums AI (Sep 2026). Requires ``pip install -U causilo`` (PyTorch >= 2.13); the weights use the non-commercial Causilo License. Use ``causilo_v1_0`` or ``causilo_v1_5`` to select an explicit version.
 49. `Xiaomi-TabLDM <https://github.com/xiaomi-research/xiaomi-tabldm>`__: Xiaomi's tabular foundation model (Sep 2026). Requires ``pip install git+https://github.com/xiaomi-research/xiaomi-tabldm.git``.
 50. `EXAONE-Tabular <https://github.com/LGAI-Research/EXAONE-Tabular>`__: LG AI Research's tabular foundation model (2026), weights for research and education only. Requires Python >= 3.11 and ``pip install "exaonetabular @ git+https://github.com/LGAI-Research/EXAONE-Tabular.git"``.
 51. `LimiX-2 <https://github.com/limix-ldm-ai/LimiX>`__: The 400M-parameter successor of LimiX (StableAI, Sep 2026) for classification (2-10 classes) and regression; weights under the StableAI LimiX Non-Commercial License. Requires Python >= 3.12 and ``pip install git+https://github.com/limix-ldm-ai/LimiX.git``.
@@ -88,15 +88,15 @@ Classical Methods
 TALENT integrates the following classical machine learning methods, which serve as strong baselines for tabular data tasks:
 
 1. **CatBoost**: A gradient boosting algorithm that excels at handling categorical features and performing well on tabular datasets.
-2. **Dummy Classifier**: A simple baseline method that outputs the most frequent class or mean value, used to benchmark against random or naïve predictions.
+2. **Dummy baseline**: By default, returns the training class proportions for classification or the training target mean for regression.
 3. **K-Nearest Neighbors (KNN)**: A classic instance-based learning algorithm that makes predictions based on the closest training samples.
 4. **LightGBM**: A highly efficient gradient boosting framework that uses decision tree algorithms to reduce memory usage and improve speed.
-5. **Logistic Regression (LogReg)**: A basic classification method that models the probability of a binary outcome based on input features.
+5. **Logistic Regression (LogReg)**: A linear classifier that estimates class probabilities for binary or multiclass outcomes.
 6. **Linear Regression (LR)**: A regression method that models the relationship between a dependent variable and one or more independent variables.
-7. **Naive Bayes**: A probabilistic classifier based on Bayes' theorem, particularly useful for categorical data with strong independence assumptions.
+7. **Naive Bayes**: A Gaussian classifier that assumes the features are conditionally independent given the class.
 8. **Nearest Class Mean (NCM)**: A classifier that assigns a sample to the class whose mean is closest to the sample, based on a distance metric.
 9. **Random Forest**: An ensemble learning method that constructs multiple decision trees and merges them to improve the accuracy and robustness of predictions.
-10. **Support Vector Machine (SVM)**: A powerful classification method that finds the hyperplane best separating different classes of data.
+10. **Support Vector Machine (SVM)**: Use ``svm`` for a linear classifier with three-fold sigmoid calibration or a linear support vector regressor.
 11. **XGBoost**: An advanced gradient boosting algorithm that is particularly effective for structured/tabular data and provides robust performance in competition settings.
 12. `RFM <https://www.science.org/doi/10.1126/science.adi5639>`_: A non-deep, backpropagation-free feature learning algorithm that iteratively applies AGOP to a kernel machine to adaptively learn task-specific features.
 13. `xRFM <https://arxiv.org/abs/2508.10053>`_: Combines RFMs with an adaptive tree structure, enabling it to learn features local to data subsets and scale log-linearly with the number of samples.

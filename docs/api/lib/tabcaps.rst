@@ -138,4 +138,4 @@ Abstract layer for capsule networks.
 
 **References:**
 
-Jintai Chen, Kuanlun Liao, Yanwen Fang, Danny Z. Chen, Jian Wu. **TABCAPS: A CAPSULE NEURAL NETWORK FOR TABULAR DATA CLASSIFICATION WITH BOW ROUTING**. In *Proceedings of the 11th International Conference on Learning Representations*, 2023. `<https://openreview.net/pdf?id=G32oY4Vnm8>`_
+Jintai Chen, Kuanlun Liao, Yanwen Fang, Danny Z. Chen, Jian Wu. **TABCAPS: A CAPSULE NEURAL NETWORK FOR TABULAR DATA CLASSIFICATION WITH BOW ROUTING**. In *Proceedings of the 11th International Conference on Learning Representations*, 2023. `<https://openreview.net/pdf?id=OgbtSLESnI>`_

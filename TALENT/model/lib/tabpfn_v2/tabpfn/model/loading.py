@@ -11,11 +11,20 @@ import warnings
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
 from typing import Literal
 from urllib.error import URLError
 
 import torch
 from torch import nn
+
+from TALENT.model.method_registry import download_from_hf_hub, offline_weights_only
+from TALENT.model.lib.tabpfn_checkpoint import (
+    CHECKPOINT_READ_TIMEOUT,
+    checkpoint_available,
+    save_checkpoint_response,
+)
 
 from .bar_distribution import FullSupportBarDistribution
 from .config import InferenceConfig
@@ -103,7 +112,7 @@ def _try_huggingface_downloads(
     source: ModelSource,
     model_name: str | None = None,
 ) -> None:
-    """Try to download models and config using the HuggingFace Hub API."""
+    """Fetch the checkpoint, which already contains its inference config."""
     try:
         from huggingface_hub import hf_hub_download
     except ImportError as e:
@@ -128,33 +137,22 @@ def _try_huggingface_downloads(
     base_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        # Download model checkpoint
-        local_path = hf_hub_download(
-            repo_id=source.repo_id,
-            filename=filename,
-            local_dir=base_path.parent,
-        )
-        # Move model file to desired location
-        Path(local_path).rename(base_path)
-
-        # Download config.json
-        try:
-            config_path = base_path.parent / "config.json"
-            config_local_path = hf_hub_download(
-                repo_id=source.repo_id,
-                filename="config.json",
-                local_dir=base_path.parent
-            )
-            if Path(config_local_path) != config_path:
-                Path(config_local_path).rename(config_path)
-            config_path.unlink()
-        except Exception as e:
-            logger.warning(f"Failed to download config.json: {e!s}")
-            # Continue even if config.json download fails
+        # Stage both paths beside the destination so replacement is atomic.
+        with TemporaryDirectory(dir=base_path.parent) as work:
+            if offline_weights_only():
+                # local_dir bypasses the standard Hub cache in offline mode.
+                cached = download_from_hf_hub(source.repo_id, filename)
+                staged = Path(work) / filename
+                copyfile(cached, staged)
+            else:
+                staged = Path(hf_hub_download(repo_id=source.repo_id, filename=filename, local_dir=work))
+            if not checkpoint_available(staged):
+                raise OSError("Incomplete checkpoint")
+            staged.replace(base_path)
 
         logger.info(f"Successfully downloaded to {base_path}")
     except Exception as e:
-        raise Exception("HuggingFace download failed!") from e
+        raise RuntimeError(f"Hub download failed ({type(e).__name__})") from None
 
 
 def _try_direct_downloads(
@@ -162,7 +160,7 @@ def _try_direct_downloads(
     source: ModelSource,
     model_name: str | None = None,
 ) -> None:
-    """Try to download models and config using direct URLs."""
+    """Try to download the checkpoint using a direct URL."""
     if model_name:
         if model_name not in source.filenames:
             raise ValueError(
@@ -177,7 +175,6 @@ def _try_direct_downloads(
     model_url = (
         f"https://huggingface.co/{source.repo_id}/resolve/main/{filename}?download=true"
     )
-    config_url = f"https://huggingface.co/{source.repo_id}/resolve/main/config.json?download=true"
 
     # Create parent directory if it doesn't exist
     base_path.parent.mkdir(parents=True, exist_ok=True)
@@ -186,26 +183,16 @@ def _try_direct_downloads(
 
     try:
         # Download model checkpoint
-        with urllib.request.urlopen(model_url) as response:  # noqa: S310
+        with urllib.request.urlopen(model_url, timeout=CHECKPOINT_READ_TIMEOUT) as response:  # noqa: S310
             if response.status != 200:
                 raise URLError(
                     f"HTTP {response.status} when downloading from {model_url}",
                 )
-            base_path.write_bytes(response.read())
-
-        # Try to download config.json
-        config_path = base_path.parent / "config.json"
-        try:
-            with urllib.request.urlopen(config_url) as response:  # noqa: S310
-                if response.status == 200:
-                    config_path.write_bytes(response.read())
-        except Exception:  # noqa: BLE001
-            logger.warning("Failed to download config.json!")
-            # Continue even if config.json download fails
+            save_checkpoint_response(base_path, response.read(), response.headers)
 
         logger.info(f"Successfully downloaded to {base_path}")
     except Exception as e:
-        raise Exception("Direct download failed!") from e
+        raise RuntimeError(f"Direct download failed ({type(e).__name__})") from None
 
 
 def download_model(
@@ -218,7 +205,7 @@ def download_model(
     """Download a TabPFN model, trying all available sources.
 
     Args:
-        to: The directory to download the model to.
+        to: The destination checkpoint path.
         version: The version of the model to download.
         which: The type of model to download.
         model_name: Optional specific model name to download.
@@ -234,18 +221,24 @@ def download_model(
     except ValueError as e:
         return [e]
 
+    if offline_weights_only() and checkpoint_available(to) and (not model_name or model_name in model_source.filenames):
+        return "ok"
+
     try:
         _try_huggingface_downloads(to, model_source, model_name)
         return "ok"
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"HuggingFace downloads failed: {e!s}")
+        logger.warning("Hugging Face download failed (%s)", type(e).__name__)
         errors.append(e)
+
+    if offline_weights_only():
+        return errors
 
     try:
         _try_direct_downloads(to, model_source, model_name)
         return "ok"
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"Direct URL downloads failed: {e!s}")
+        logger.warning("Direct URL download failed (%s)", type(e).__name__)
         errors.append(e)
 
     return errors

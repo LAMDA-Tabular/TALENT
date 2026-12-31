@@ -657,7 +657,8 @@ class TabPFNRegressor(RegressorMixin, BaseEstimator):
                     )
                 )
                 if descending_borders:
-                    borders_t = borders_t.flip(-1)  # type: ignore
+                    # The transform already reversed the borders and cancellation mask.
+                    output = output.flip(-1)
 
             borders.append(borders_t)
 

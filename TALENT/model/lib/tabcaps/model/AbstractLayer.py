@@ -55,7 +55,7 @@ class AbstractLayer(nn.Module):
         b = x.size(0)
         x = self.masker(x)  # [B, D] -> [B, n_path, D]
         x = self.fc(x.view(b, -1, 1)) # [B, n_path, D] -> [B, n_path * D, 1] -> [B, n_path * (2 * D'), 1]
-        x = self.bn(x.squeeze())
+        x = self.bn(x.squeeze(-1))
         chunks = x.chunk(self.n_path, 1) # n_path * [B, 2 * D', 1]
         x = [F.relu(torch.sigmoid(x_[:, :self.base_output_dim]) * x_[:, self.base_output_dim:]) for x_ in chunks] # n_path * [B, D', 1]
         # x = torch.cat(x, dim=1).squeeze()

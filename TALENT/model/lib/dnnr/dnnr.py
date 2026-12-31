@@ -725,12 +725,7 @@ class LearnedScaling(InputScaling):
         # d vh_j / d h_i =  - 1 / len(h)  if i != j
         # d vh_j / d h_i =  1 - 1 / len(h) if i == j
         #  -> I - 1/len(h)
-        len_h = np.prod(h.shape)
-        dim = dvh.shape[0]
-        mean_len_matrix = np.full(dim, dim, 1 / len_h)
-        mean_jac = np.eye(dim) - mean_len_matrix
-        # dh = (1. - 1 / mean_len) * dvh
-        dh = mean_jac @ dvh
+        dh = dvh - dvh.mean(axis=0)
 
         dh_norm_in = self._l2_norm_backward(dh, h, h_norm_in)
 
