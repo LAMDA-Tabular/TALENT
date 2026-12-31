@@ -33,6 +33,8 @@ def _ensure_proba_array(predictions: np.ndarray) -> np.ndarray:
 def _validate_calibration_inputs(
     y_true: np.ndarray, y_proba: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
+    y_proba = np.asarray(y_proba)
+    half_precision = y_proba.dtype == np.float16
     y_proba = _ensure_proba_array(y_proba)
     y_true = np.asarray(y_true)
     if y_true.ndim == 2 and y_true.shape[1] == 1:
@@ -43,9 +45,14 @@ def _validate_calibration_inputs(
             or (y_true < 0).any() or (y_true >= y_proba.shape[1]).any()
             or (y_true.dtype.kind == "f" and (y_true != np.floor(y_true)).any())):
         raise ValueError("Class labels must be finite integer indices in [0, n_classes)")
+    # Conversion to float64 cannot recover precision lost when storing FP16 rows.
+    totals = y_proba.sum(axis=1, keepdims=True)
+    tolerance = np.finfo(np.float16).eps if half_precision else 1e-6
     if (not np.isfinite(y_proba).all() or (y_proba < 0).any() or (y_proba > 1).any()
-            or not np.allclose(y_proba.sum(axis=1), 1.0, atol=1e-6)):
+            or not np.allclose(totals, 1.0, atol=tolerance, rtol=0 if half_precision else 1e-5)):
         raise ValueError("Class probabilities must be finite, lie in [0, 1] and sum to one")
+    if half_precision:
+        y_proba = y_proba / totals
     return y_true.astype(np.intp, copy=False), y_proba
 
 

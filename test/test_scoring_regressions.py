@@ -10,6 +10,36 @@ import pandas as pd
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_half_precision_calibration_accepts_only_roundoff(self):
+        from TALENT.model.lib.calibration import brier_score, expected_calibration_error
+
+        p = np.array([[.9, .1], [.25, .75]], dtype=np.float16)
+        original = p.copy()
+        reference = p.astype(np.float64)
+        reference /= reference.sum(axis=1, keepdims=True)
+        for metric in (brier_score, expected_calibration_error):
+            self.assertAlmostEqual(metric([0, 1], p), metric([0, 1], reference))
+            for bad in ([.8, .19], [1.001, -.001], [0., 0.], [np.nan, .5], [.2, np.inf]):
+                with self.subTest(metric=metric.__name__, bad=bad), self.assertRaises(ValueError):
+                    metric([0], np.array([bad], dtype=np.float16))
+            with self.assertRaises(ValueError):
+                metric([0, 1], p.astype(np.float32))
+        np.testing.assert_array_equal(p, original)
+
+    def test_half_precision_logits_reach_calibration_metrics(self):
+        from TALENT.model.methods.base import Method
+        from TALENT.model.utils import check_softmax
+
+        model = SimpleNamespace(args=SimpleNamespace(model_type="mlp"), is_binclass=True, is_regression=False)
+        p = np.array([[.9, .1], [.25, .75]], dtype=np.float16)
+        y = np.array([0, 1])
+        info = {"classes": np.array([0, 1])}
+        logits = np.log(p)
+        scores, _ = Method.metric(model, logits, y, info)
+        reference, _ = Method.metric(model, logits.astype(np.float32), y, info)
+        np.testing.assert_allclose(scores, reference, atol=1e-7)
+        np.testing.assert_allclose(check_softmax(p), p.astype(float) / p.astype(float).sum(1, keepdims=True))
+
     def test_brier_checks_indices_and_probabilities_before_scoring(self):
         from TALENT.model.lib.calibration import brier_score
 

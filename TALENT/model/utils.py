@@ -35,11 +35,18 @@ def check_softmax(logits, *, model_type=None):
     if logits.ndim == 1 or (logits.ndim == 2 and logits.shape[1] == 1):
         return standardize_predict_proba(logits, OutputType.LOGITS, is_regression=False)
 
-    if np.any((logits < 0) | (logits > 1)) or (not np.allclose(logits.sum(axis=-1), 1, atol=1e-5)):
+    # Use at least FP32 for softmax, retaining the input precision when
+    # deciding whether the caller already supplied probabilities.
+    half_precision = logits.dtype == np.float16
+    if half_precision:
+        logits = logits.astype(np.float32)
+    tolerance = np.finfo(np.float16).eps if half_precision else 1e-5
+    if np.any((logits < 0) | (logits > 1)) or not np.allclose(logits.sum(axis=-1), 1, atol=tolerance):
         exps = np.exp(logits - np.max(logits, axis=1, keepdims=True))  # stabilize by subtracting max
         return exps / np.sum(exps, axis=1, keepdims=True)
-    else:
-        return logits
+    if half_precision:
+        return standardize_predict_proba(logits, OutputType.PROBABILITIES, is_regression=False)
+    return logits
 
 
 def probability_nll(probabilities, labels):
