@@ -104,6 +104,11 @@ class MultiheadAttention(torch.nn.Module):
         if recompute:
             self.forward = partial(checkpoint, self.forward, use_reentrant=False)  # type: ignore
     
+    @property
+    def _attention_dropout(self) -> float:
+        # Functional attention kernels apply dropout even in evaluation mode.
+        return self.dropout if self.training else 0.0
+
     def get_cu_seqlens(self, batch_size: int, seqlen: int, device: torch.device) -> torch.Tensor:
         return torch.arange(
             0,
@@ -128,7 +133,7 @@ class MultiheadAttention(torch.nn.Module):
                 k.transpose(1, 2),
                 v.transpose(1, 2),
                 attn_mask=attn_mask,
-                dropout_p=self.dropout,
+                dropout_p=self._attention_dropout,
             )
         attention_outputs = attention_outputs.transpose(1, 2)
         return attention_outputs
@@ -142,7 +147,7 @@ class MultiheadAttention(torch.nn.Module):
                         qkv.reshape(B * S, 3, self.num_heads, self.head_dim),
                         self.get_cu_seqlens(B, S, qkv.device),
                         S,
-                        dropout_p=self.dropout,
+                        dropout_p=self._attention_dropout,
                         softmax_scale=None,
                         causal=False,
                         return_attn_probs=False,
@@ -158,7 +163,7 @@ class MultiheadAttention(torch.nn.Module):
                     self.get_cu_seqlens(B, kv_shape[1], kv.device),
                     S,
                     kv_shape[1],
-                    dropout_p=self.dropout,
+                    dropout_p=self._attention_dropout,
                     causal=False,
                     return_attn_probs=False,
                     deterministic=False,

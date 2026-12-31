@@ -176,6 +176,38 @@ class BackendTests(unittest.TestCase):
         self.assertTrue(passed[:, 1:].isnan().all())
         torch.testing.assert_close(y, original)
 
+    def test_limix_attention_dropout_follows_training_mode(self):
+        from TALENT.model.lib.limix.model import layer
+
+        x = torch.randn(1, 4, 3, 8)
+        attention = torch.nn.functional.scaled_dot_product_attention
+        with patch.object(torch.nn.functional, "scaled_dot_product_attention", wraps=attention) as sdpa:
+            for combined in (True, False):
+                net = layer.MultiheadAttention(8, 2, qkv_combined=combined, dropout=0.25)
+                kv = None if combined else x
+                net.eval()
+                with torch.inference_mode():
+                    first = net(x, kv)[0]
+                    torch.testing.assert_close(first, net(x, kv)[0], rtol=0, atol=0)
+                self.assertEqual(sdpa.call_args.kwargs["dropout_p"], 0.0)
+                net.train()
+                net(x, kv)
+                self.assertEqual(sdpa.call_args.kwargs["dropout_p"], 0.25)
+
+    def test_limix_flash_attention_dropout_follows_training_mode(self):
+        from TALENT.model.lib.limix.model import layer
+
+        qkv = torch.randn(2, 3, 3, 2, 4)
+        for combined, kernel in ((True, "flash_attn_varlen_qkvpacked_func"),
+                                 (False, "flash_attn_varlen_kvpacked_func")):
+            net = layer.MultiheadAttention(8, 2, qkv_combined=combined, dropout=0.25)
+            args = (qkv, None, None) if combined else (None, qkv[:, :, 0], qkv[:, :, 1:])
+            with patch.object(layer, "HAVE_FLASH_ATTN", True), patch.object(layer, kernel, create=True) as flash:
+                for training in (False, True):
+                    net.train(training)
+                    net.compute_attention_by_flashattn(*args)
+                    self.assertEqual(flash.call_args.kwargs["dropout_p"], 0.25 if training else 0.0)
+
     def test_limix_cpu_dispatch_and_encoder_projection(self):
         from TALENT.model.lib.limix.model import layer
         from TALENT.model.lib.limix.model.encoders import MLPEncoder
