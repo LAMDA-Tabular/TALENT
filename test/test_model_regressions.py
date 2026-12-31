@@ -197,6 +197,23 @@ class DistributionTests(unittest.TestCase):
             test = np.array([[1000., 0.2], [-1000., 0.4]])
             np.testing.assert_allclose(tr.inverse_transform(tr.transform(test.copy())), test)
 
+    def test_tabpfn_half_precision_rebinning_preserves_mass(self):
+        from TALENT.model.lib.tabpfn_v2.tabpfn.utils import translate_probs_across_borders
+
+        edges = torch.linspace(-3., 3., 1001)
+        shifted = (edges[1:] + edges[:-1]) / 2
+        for dtype in (torch.float16, torch.bfloat16):
+            with self.subTest(dtype=dtype):
+                logits = torch.zeros(2, 1000, dtype=dtype)
+                logits[1] = torch.linspace(-9., 9., 1000)
+                mass = translate_probs_across_borders(logits, frm=edges, to=edges.clone())
+                torch.testing.assert_close(mass, logits.float().softmax(-1), atol=0, rtol=0)
+                moved = translate_probs_across_borders(logits, frm=edges, to=shifted)
+                reference = translate_probs_across_borders(logits.double(), frm=edges.double(), to=shifted.double())
+                torch.testing.assert_close(moved.double(), reference, atol=5e-7, rtol=1e-5)
+                torch.testing.assert_close(moved.sum(-1), torch.ones(2))
+                self.assertTrue((moved[0] > 0).all())
+
     def test_tabpfn_cdf_and_mass_on_shifted_unequal_intervals(self):
         from TALENT.model.lib.tabpfn_v2.tabpfn.utils import _cdf, translate_probs_across_borders
 

@@ -602,11 +602,16 @@ def _map_to_bucket_ix(y: torch.Tensor, borders: torch.Tensor) -> torch.Tensor:
 # However we don't really need the full BarDistribution class and this was
 # put here to make that a bit more obvious in terms of what was going on.
 def _cdf(logits: torch.Tensor, borders: torch.Tensor, ys: torch.Tensor) -> torch.Tensor:
+    # Adjacent cumulative probabilities can round to the same FP16/BF16 value.
+    dtype = torch.promote_types(logits.dtype, torch.float32)
+    dtype = torch.promote_types(dtype, torch.promote_types(borders.dtype, ys.dtype))
+    borders = borders.to(device=logits.device, dtype=dtype)
+    ys = ys.to(device=logits.device, dtype=dtype)
     ys = ys.repeat(logits.shape[:-1] + (1,))
     n_bars = len(borders) - 1
-    y_buckets = _map_to_bucket_ix(ys, borders).clamp(0, n_bars - 1).to(logits.device)
+    y_buckets = _map_to_bucket_ix(ys, borders).clamp(0, n_bars - 1)
 
-    probs = torch.softmax(logits, dim=-1)
+    probs = torch.softmax(logits, dim=-1, dtype=dtype)
     prob_so_far = torch.cumsum(probs, dim=-1) - probs
     prob_left_of_bucket = prob_so_far.gather(index=y_buckets, dim=-1)
 
@@ -640,6 +645,9 @@ def translate_probs_across_borders(
     Returns:
         The translated probabilities.
     """
+    # Avoid subtracting nearly equal CDF values when the bins did not move.
+    if frm.device == to.device and torch.equal(frm, to):
+        return logits.softmax(-1, dtype=torch.promote_types(logits.dtype, torch.float32))
     prob_left = _cdf(logits, borders=frm, ys=to)
     prob_left[..., 0] = 0.0
     prob_left[..., -1] = 1.0
