@@ -1,4 +1,4 @@
-# Build the documentation with Python 3.13 (see .readthedocs.yaml).
+# Build the documentation with Python 3.13 (see .github/workflows/docs.yml).
 Sphinx>=9.2,<10
 sphinx-rtd-theme>=3.1.1,<4
 docutils>=0.23.1
