@@ -10,8 +10,8 @@
    <br>
     <img src="https://img.shields.io/badge/PYTORCH-2.8%2B-red?style=for-the-badge&logo=pytorch" alt="PyTorch - Version" height="21">
     <img src="https://img.shields.io/badge/PYTHON-3.10-red?style=for-the-badge&logo=python&logoColor=white" alt="Python - Version" height="21">
-    <a href='https://lamda-talent.readthedocs.io/en/latest/?badge=latest'>
-    <img src='https://readthedocs.org/projects/lamda-talent/badge/?version=latest' alt='Documentation Status' />
+    <a href='https://github.com/LAMDA-Tabular/TALENT/actions/workflows/docs.yml'>
+    <img src='https://github.com/LAMDA-Tabular/TALENT/actions/workflows/docs.yml/badge.svg?branch=main' alt='Documentation Status' />
     </a><a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 <div align="center">
@@ -19,7 +19,7 @@
         TALENT: A Tabular Analytics and Learning Toolbox
     <p>
     <p>
-        <a href="https://arxiv.org/abs/2407.04057">[Paper]</a> <a href="https://zhuanlan.zhihu.com/p/708721145">[中文解读]</a> <a href="https://lamda-talent.readthedocs.io/en/latest">[Docs]</a> 
+        <a href="https://arxiv.org/abs/2407.04057">[Paper]</a> <a href="https://zhuanlan.zhihu.com/p/708721145">[中文解读]</a> <a href="https://lamda-tabular.github.io/TALENT/">[Docs]</a>
     <p>
 </div>
 

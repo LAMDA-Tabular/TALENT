@@ -93,15 +93,21 @@ python test/train_model_classical.py --model_type LogReg --dataset bank --datase
 
 ### Building the documentation
 
-Read the Docs builds the reStructuredText sources under `docs/` with Python 3.13.
-The checked-in `docs/_build/` directory is an older snapshot. To preview the
-current source, use a separate Python 3.13 environment for the documentation.
-You can keep your existing Python environment for training and inference.
+The [TALENT documentation](https://lamda-tabular.github.io/TALENT/) is built
+from the reStructuredText sources under `docs/`. Use a separate Python 3.13
+environment to preview changes. Build into a fresh directory and leave the
+older snapshot in `docs/_build/` untouched.
 
 ```bash
 python -m pip install -e . -r docs/requirements.txt
-python -m sphinx -b html docs ../talent-docs-html
+python -m sphinx -W -b html docs ../talent-docs-html
 ```
+
+The [Documentation workflow](.github/workflows/docs.yml) checks pull requests
+that affect the site. On the upstream repository, a successful build on
+`main` publishes the HTML to GitHub Pages. Maintainers can also run the
+workflow manually on `main` to republish. The repository's Pages source
+must be set to **GitHub Actions** under **Settings → Pages**.
 
 ## 📬 Contact
 
