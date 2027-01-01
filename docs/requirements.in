@@ -1,3 +1,9 @@
-Sphinx>=5,<6
-sphinx_rtd_theme
+# Build the documentation with Python 3.13 (see .readthedocs.yaml).
+Sphinx>=9.2,<10
+sphinx-rtd-theme>=3.1.1,<4
+docutils>=0.23.1
+Pygments>=2.20.0
+requests>=2.33.0
+certifi>=2026.10.19
+urllib3>=2.8.0
 colorama==0.4.6 ; sys_platform == "win32"
