@@ -71,7 +71,7 @@ TabNet model for regression tasks.
 
 .. code-block:: python
 
-    class TabNetNetwork(nn.Module)
+    class TabNet(nn.Module)
 
 The main TabNet network architecture.
 

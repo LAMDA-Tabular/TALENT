@@ -76,14 +76,11 @@ Embedding encoder for categorical features.
 
 .. code-block:: python
 
-    class LinearEncoder(nn.Module)
+    class Linear(nn.Linear)
 
-Linear encoder for numerical features.
-
-**Parameters:**
-
-* **input_dim** *(int)* - Input dimension.
-* **output_dim** *(int)* - Output dimension.
+The bundled TabPFN encoder maps ``num_features`` inputs to ``emsize``
+outputs. Set ``replace_nan_by_zero=True`` to replace missing values
+before applying the linear projection.
 
 
 .. code-block:: python

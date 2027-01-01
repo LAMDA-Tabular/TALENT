@@ -107,59 +107,23 @@ Tabular Fourier network with feature encoding.
 
 .. code-block:: python
 
-    class OrthogonalPolynomial
+    class AutoPNPEncoder(nn.Module)
 
-Orthogonal polynomial basis functions.
-
-**Parameters:**
-
-* **degree** *(int)* - Polynomial degree.
-* **basis_type** *(str)* - Type of orthogonal basis.
-
-**Methods:**
-
-* **evaluate(self, x)** - Evaluate polynomial at given points.
-
+Combines Fourier features with polynomial terms for continuous inputs.
+The encoder takes ``input_size``, ``num_fourier_features`` and
+``max_poly_terms``. The default polynomial family is Chebyshev.
 
 .. code-block:: python
 
-    class PnPBlock(nn.Module)
+    class AutoPNPBlock(BaseBlock)
 
-Plug-and-Play neural network block.
-
-**Parameters:**
-
-* **input_dim** *(int)* - Input dimension.
-* **output_dim** *(int)* - Output dimension.
-* **activation** *(str)* - Activation function.
-
-**Input:**
-
-* **x** *(Tensor)* - Input tensor.
-
-**Output:**
-
-* **Tensor** - Block output.
-
+Stacks AutoPNP encoders with optional compression and dropout. Configure
+the stack with ``num_layers``, ``compression_dim`` and ``dropout_prob``.
 
 .. code-block:: python
 
-    class AutoPnP(nn.Module)
+    class TabAutoPNPNet(BaseTabNet)
 
-Automatic Plug-and-Play network architecture.
-
-**Parameters:**
-
-* **input_dim** *(int)* - Input dimension.
-* **hidden_dims** *(List[int])* - List of hidden dimensions.
-* **output_dim** *(int)* - Output dimension.
-
-**Input:**
-
-* **x** *(Tensor)* - Input tensor.
-
-**Output:**
-
-* **Tensor** - Network output.
-
-
+The :ref:`tabautopnpnet adapter <method-tabautopnpnet>` constructs
+``TALENT.model.models.tabautopnpnet.TabAutoPNPNet``. It combines the
+continuous transformation with a separate categorical branch.
