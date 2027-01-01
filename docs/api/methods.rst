@@ -1,9 +1,21 @@
 Methods
 ========
 
-Deep learning method implementations that wrap model architectures with training logic.
+Use the :doc:`method catalogue </methods>` to compare methods or
+:doc:`../dependencies` to configure checkpoints and ensembles.
+The sections after the registry describe the base training loop and
+selected implementations. Adapters can override this loop.
 
-This section contains method classes that provide a unified interface for training, validation, and prediction across all deep learning models in TALENT. Each method class inherits from the base `Method` class and implements model-specific logic while maintaining consistent APIs.
+.. _deep-adapters:
+
+Registered deep learning adapters
+=================================
+
+Use the ID with ``TALENT.build_args`` or ``TALENT.run``. For a low-level
+class, call ``TALENT.get_method_class(method_id)``. Some releases share a
+class name, so the module path identifies the implementation.
+
+.. talent-registry
 
 Base Method Class (methods/base.py)
 ===================================

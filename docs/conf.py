@@ -24,7 +24,10 @@ author = "Siyang Liu"
 
 # -- General configuration ---------------------------------------------------
 
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "_ext")))
+
 extensions = [
+    "talent_registry",
     "sphinx.ext.duration",
     "sphinx.ext.doctest",
     "sphinx.ext.autodoc",

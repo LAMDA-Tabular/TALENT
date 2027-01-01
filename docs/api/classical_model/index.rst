@@ -9,36 +9,11 @@ The classical methods module provides implementations of traditional machine lea
 Available Methods
 -----------------
 
-**Classification and Regression Methods:**
-- Support Vector Machine (SVM)
-- XGBoost
-- K-Nearest Neighbors (KNN)
-- Decision Tree
-- Random Forest
-- Extra Trees
-- LightGBM
-- CatBoost
-- AdaBoost
-- HistGradientBoosting
-- NGBoost
-- ChimeraBoost
-- EBM
-- APLR
-- FIGS
-- Scorecard (no multiclass support)
+Select a method in the :doc:`catalogue </methods>` or follow an
+implementation link below. The adapter class and preprocessing constraints
+are read from the registry.
 
-**Classification Only Methods:**
-- Logistic Regression
-- Linear Discriminant Analysis (LDA)
-- Naive Bayes
-- Nearest Centroid Method (NCM)
-
-**Regression Only Methods:**
-- Linear Regression
-- Elastic Net
-
-**Baseline Methods:**
-- Dummy Classifier/Regressor
+.. talent-registry
 
 Common Features
 ---------------
