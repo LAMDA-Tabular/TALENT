@@ -47,6 +47,8 @@ What's New
 
 Here are the recent updates to **TALENT**:
 
+- [2026-12] Added Lattice, Lattice-tiny and TabAbax, followed by 12 deep learning and 12 classical methods including TabSwift, iLTM, TabPack, Extra Trees and Scorecard. See :doc:`methods` for all method IDs and :doc:`api/foundation_models` for checkpoint, feature sampling and tuning options.
+
 - [2026-12] Updated foundation model training-row budgets and Mitra-v2 prediction support. Pre-split evaluation supports validation and test sampling with recorded row positions. See :doc:`api/core`.
 
 - [2026-11] Added replayable splits, matched comparisons, training, HPO and inference timing, grouped and temporal cross-validation, out-of-fold threshold selection, fold-averaged Optuna tuning and resumable studies. See :doc:`api/core`. New releases include Inpriora, Seldon, Seldon-mini, LimiX-2-1016 and TabDPT 1.3. See :doc:`methods` and :doc:`dependencies`.
