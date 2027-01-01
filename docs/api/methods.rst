@@ -2,7 +2,7 @@ Methods
 ========
 
 Use the :doc:`method catalogue </methods>` to compare methods or
-:doc:`../dependencies` to configure checkpoints and ensembles.
+:doc:`foundation_models` to configure checkpoints and ensembles.
 The sections after the registry describe the base training loop and
 selected implementations. Adapters can override this loop.
 

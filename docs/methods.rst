@@ -10,7 +10,7 @@ Use the method ID as the first argument to ``TALENT.run`` or the value of
 build time. HPO indicates whether TALENT accepts ``tune=True``. Training rows
 shows the default training budget. A dash means the registry sets no cap.
 Backends can impose their own limits. See :doc:`api/core` for sampling,
-:doc:`dependencies`
+:doc:`api/foundation_models` for configuration and :doc:`dependencies`
 for installation.
 
 .. talent-registry

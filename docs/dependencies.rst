@@ -27,7 +27,9 @@ Some methods in TALENT require additional dependencies for specific tasks. If yo
 
       conda install faiss-gpu -c pytorch
 
-- **Tabular foundation models** that are not bundled with TALENT need their upstream package (each method raises an ``ImportError`` with the install command if it is missing):
+- The bundled ``tabicl`` implementation uses ``psutil`` to check memory. Install it with ``pip install psutil``.
+
+- **Tabular foundation models** have method-specific dependencies. See :doc:`api/foundation_models` for local weight paths and ensemble settings.
 
   - ``tabpfn_v2_5`` / ``tabpfn_v2_6`` / ``tabpfn_v3``: ``pip install -U 'tabpfn>=8.0.0'``; ``tabpfn_v3_5``: ``pip install -U 'tabpfn>=9.0.0'``
   - ``tabicl_v2``: ``pip install -U 'tabicl>=2.0.0'``

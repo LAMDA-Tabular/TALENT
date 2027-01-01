@@ -79,3 +79,7 @@ Implement the adapter under ``TALENT/model/methods/`` or
 ``TALENT/model/method_registry.py``. Add matching JSON files under
 ``TALENT/configs/default/`` and ``TALENT/configs/opt_space/``. The Python
 runner and both CLI launchers use the registry for method selection.
+Sphinx generates the method tables and adapter entries from the same
+registry. Document optional packages in :doc:`dependencies` and add any
+method-specific setup to :doc:`api/foundation_models` or a classical
+implementation page.
