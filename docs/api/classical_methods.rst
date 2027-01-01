@@ -48,6 +48,11 @@ Available Methods
 - :doc:`K-Nearest Neighbors <classical_model/knn>`: Instance-based learning using nearest neighbors
 - :doc:`Nearest Centroid Method <classical_model/ncm>`: Classification based on centroid distances
 
+**Kernel Methods:**
+
+- :doc:`RFM <classical_model/rfm>` learns a feature metric for kernel prediction.
+- :doc:`xRFM <classical_model/xrfm>` fits local feature metrics using an adaptive tree.
+
 **Probabilistic Methods:**
 
 - :doc:`Naive Bayes <classical_model/naivebayes>`: Probabilistic classifier based on Bayes theorem

@@ -52,10 +52,11 @@ Some methods in TALENT require additional dependencies for specific tasks. If yo
   - ``ftfm``: ``pip install "ftfm @ git+https://github.com/machinelearningnuremberg/ftfm-official.git@7e5e237daa26ef20f0faec1650d000b04de5122e"``. Classification only. Downloads the `FTFM weights <https://huggingface.co/josifgrabocka/ftfm>`__ (CC BY-NC 4.0) at a pinned revision.
   - ``tabdpt_turbo``: ``pip install "tabdpt==1.2.*"``. Use a separate environment from ``tabdpt_v1_3``.
   - ``iltm``: ``pip install "iltm>=0.1.8"``. The backend downloads the `iLTM weights <https://huggingface.co/dbonet/iLTM>`__ (Apache 2.0).
-  - ``tabswift``: ``pip install psutil``. The bundled code uses it to check memory availability.
+  - ``tabswift``: ``pip install psutil huggingface_hub``. The bundled code uses psutil for memory checks and huggingface_hub for checkpoint downloads.
 
   Check the selected method's weight source with ``TALENT.get_method_spec(name).weights``. The adapters for TabPFN v2, Real-TabPFN, TabICL, Mitra, Mitra-v2, LimiX and TabSwift fetch their checkpoints from the Hugging Face Hub when they are not bundled, which needs ``huggingface_hub`` (listed in ``requirements.txt``). TabPFN v2.5 / v2.6 / v3 / 3.5 require accepting the model license once (set ``TABPFN_TOKEN`` on headless machines). On machines without internet access, run each model once on a connected machine and reuse the caches (``HF_HOME`` with ``HF_HUB_OFFLINE=1``, ``TABPFN_MODEL_CACHE_DIR``, ``TALENT_CACHE_DIR``).
 
+- **RFM** (``rfm``) and **xRFM** (``xrfm``) use ``pip install "xrfm>=0.3.5"``, also included in ``requirements.txt``.
 - **TabPack** (``tabpack``): ``pip install "tabpackage[sklearn]==0.0.2.dev0"``
 - **Classical methods**: ``ebm`` needs ``pip install "interpret>=0.7"``, ``aplr`` needs ``pip install "aplr>=10.26.0"``, ``chimeraboost`` needs ``pip install "chimeraboost>=0.30.0"``, ``figs`` needs ``pip install "imodels>=3.0.4"``, ``scorecard`` needs ``pip install "optbinning>=1.1.0"`` (Python >= 3.11) and ``ngboost`` needs ``pip install "ngboost>=0.7.1"``. ``DecisionTree``, ``ExtraTrees``, ``AdaBoost``, ``HistGradientBoosting``, ``ElasticNet`` and ``LDA`` use scikit-learn.
 

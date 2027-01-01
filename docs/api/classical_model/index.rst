@@ -78,6 +78,8 @@ This section contains documentation for all classical machine learning methods i
    svm
    xgboost
    knn
+   rfm
+   xrfm
    logreg
    catboost
    adaboost
