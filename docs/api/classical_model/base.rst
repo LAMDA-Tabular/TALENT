@@ -72,7 +72,7 @@ This section contains the abstract base class that defines the interface for all
       
       * **data** (*tuple*) -- Tuple containing (N, C, y) where N is numerical features, C is categorical features, y is labels
       * **info** (*dict*) -- Dataset information
-      * **train** (*bool, default=True*) -- Whether to train the model or just load from checkpoint
+      * **train** (*bool, default=True*) -- Controls training in subclasses. Checkpoint handling depends on the adapter.
       * **config** (*dict, optional*) -- Additional configuration parameters
       
       The base implementation prepares the input data and calls ``construct_model``.

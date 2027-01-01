@@ -62,12 +62,12 @@ This section contains the Linear Regression implementation for regression tasks.
       
       * **data** (*tuple*) -- Tuple containing (N, C, y) where N is numerical features, C is categorical features, y is labels
       * **info** (*dict*) -- Dataset information
-      * **train** (*bool, default=True*) -- Whether to train the model or just load from checkpoint
+      * **train** (*bool, default=True*) -- Set ``train=False`` to prepare the inputs without training. The adapter loads the seed's checkpoint during prediction.
       * **config** (*dict, optional*) -- Additional configuration parameters
       
       **Returns:**
       
-      * **time_cost** (*float*) -- Training time in seconds
+      * **time_cost** (*float or None*) -- Training time in seconds, or ``None`` when training is disabled
       
       **Training Process:**
       
@@ -84,7 +84,7 @@ This section contains the Linear Regression implementation for regression tasks.
       
       * **data** (*tuple*) -- Tuple containing (N, C, y) where N is numerical features, C is categorical features, y is labels
       * **info** (*dict*) -- Dataset information
-      * **model_name** (*str*) -- Name of the model for saving/loading
+      * **model_name** (*str*) -- Accepted for compatibility. Prediction reads the seed's best validation checkpoint regardless of this argument.
       
       **Returns:**
       

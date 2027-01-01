@@ -66,7 +66,7 @@ Usage Example
     time_cost = svm.fit(data, info, train=True)
     
     # Make predictions
-    vres, metric_name, predictions = svm.predict(test_data, info, model_name) 
+    vres, metric_name, predictions = svm.predict(test_data, info, 'best-val')
     
 This section contains documentation for all classical machine learning methods implemented in TALENT.
 
