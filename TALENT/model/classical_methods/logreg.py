@@ -1,5 +1,5 @@
 from TALENT.model.classical_methods.base import classical_methods
-from copy import deepcopy
+from inspect import signature
 import os.path as ops
 import pickle
 import time
@@ -16,13 +16,20 @@ class LogRegMethod(classical_methods):
         if model_config is None:
             model_config = self.args.config['model']
         from sklearn.linear_model import LogisticRegression
-        # Keep the stored configuration JSON-safe. Infinite C also supports
-        # scikit-learn versions that deprecate the penalty argument.
-        if model_config.get("penalty", "l2") is None:
-            model_config = dict(model_config)
-            model_config.pop("penalty")
-            model_config["C"] = float("inf")
-        self.model = LogisticRegression(**model_config,random_state=self.args.seed)
+        # Saved configurations may predate sklearn's removal of penalty.
+        # Translate only the constructor arguments, keeping the JSON and HPO
+        # configuration intact. Both interfaces default to L2.
+        options = dict(model_config)
+        if options.get("penalty", "l2") is None:
+            options.pop("penalty")
+            options["C"] = float("inf")
+        elif "penalty" in options and "penalty" not in signature(LogisticRegression).parameters:
+            penalty = options.pop("penalty")
+            if penalty in ("l1", "l2"):
+                options["l1_ratio"] = 1.0 if penalty == "l1" else 0.0
+            elif penalty != "elasticnet" or options.get("l1_ratio") is None:
+                raise ValueError("Expected l1, l2, elasticnet with l1_ratio, or None for penalty")
+        self.model = LogisticRegression(**options, random_state=self.args.seed)
     
     def fit(self, data, info, train=True, config=None):
         super().fit(data, info, train, config)

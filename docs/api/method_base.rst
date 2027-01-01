@@ -113,7 +113,7 @@ Core Method Class
       
       **Returns:**
       
-      * **float** -- Total training time in seconds
+      * The base method returns ``None``. Read ``method.fit_time`` after training or ``result.fit_time`` from the Python runner.
       
       **Training Process:**
       
@@ -219,6 +219,8 @@ Core Method Class
         * F1 Score
         * Log Loss
         * AUC (Area Under ROC Curve)
+        * Brier score
+        * Expected calibration error (ECE)
       
       * **Multi-class Classification:**
         * Accuracy
@@ -227,6 +229,8 @@ Core Method Class
         * Macro F1 Score
         * Log Loss
         * Macro AUC (One-vs-Rest)
+        * Brier score
+        * Expected calibration error (ECE)
 
 Abstract Methods
 ----------------

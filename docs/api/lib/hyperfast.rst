@@ -33,12 +33,12 @@ HyperFast model using hypernetworks for dynamic weight generation.
 
 **Output:**
 
-* **Tensor** - Model predictions.
+* A tuple containing the random feature transform, fitted PCA and generated main network.
 
 
 .. code-block:: python
 
-    class TorchPCA(nn.Module)
+    class TorchPCA
 
 PyTorch implementation of PCA for dimensionality reduction.
 
@@ -54,38 +54,8 @@ PyTorch implementation of PCA for dimensionality reduction.
 
 .. code-block:: python
 
-    def create_random_features(X, rf_size, device)
+    def forward_main_network(x, main_network)
 
-Creates random features for input data.
-
-**Parameters:**
-
-* **X** *(Tensor)* - Input data.
-* **rf_size** *(int)* - Random feature size.
-* **device** *(torch.device)* - Target device.
-
-**Returns:**
-
-* **Tensor** - Random features.
-
-
-.. code-block:: python
-
-    def compute_class_means(X, y, n_classes)
-
-Computes per-class mean features.
-
-**Parameters:**
-
-* **X** *(Tensor)* - Input features.
-* **y** *(Tensor)* - Target labels.
-* **n_classes** *(int)* - Number of classes.
-
-**Returns:**
-
-* **Tensor** - Per-class mean features. 
-
-
-**References:**
-
-David Bonet, Daniel Mas Montserrat, Xavier Giró-i-Nieto, Alexander G. Ioannidis. **HyperFast: Instant Classification for Tabular Data**. arXiv:2402.14335 [cs.LG], 2024. `<https://arxiv.org/abs/2402.14335>`_
+Apply the generated weights and biases to the transformed inputs. Returns
+the network output and the intermediate activations. The HyperFast forward
+pass constructs random features and computes class statistics internally.

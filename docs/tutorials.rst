@@ -47,8 +47,11 @@ This reads only the original training and validation files. The dataset's test
 files can stay separate until the final evaluation. Ordinary runs use the
 supplied split. A larger ``seed_num`` repeats that split with different model
 seeds, and ``tune=True`` uses its validation rows for hyperparameter selection.
-Pass ``hpo_cv``, ``threshold_cv`` or ``resume_dir`` directly to a cross-validation
-call to enable inner-fold tuning, inner-fold threshold selection or resumption.
+For inner-fold hyperparameter search, pass ``tune=True, hpo_cv=3`` to a
+cross-validation call and choose a method with HPO enabled in :doc:`methods`.
+For binary probability models, ``threshold_cv=3`` selects a threshold from
+inner-fold predictions. Omit a fixed ``decision_threshold`` when using it.
+Use ``resume_dir`` to resume completed folds. See :doc:`api/core` for details.
 
 Use ``TALENT.get_method_spec(name)`` to check supported tasks, preprocessing,
 hyperparameter tuning and weights. Calling ``spec.preflight()`` reads local
@@ -76,3 +79,7 @@ Implement the adapter under ``TALENT/model/methods/`` or
 ``TALENT/model/method_registry.py``. Add matching JSON files under
 ``TALENT/configs/default/`` and ``TALENT/configs/opt_space/``. The Python
 runner and both CLI launchers use the registry for method selection.
+Sphinx generates the method tables and adapter entries from the same
+registry. Document optional packages in :doc:`dependencies` and add any
+method-specific setup to :doc:`api/foundation_models` or a classical
+implementation page.

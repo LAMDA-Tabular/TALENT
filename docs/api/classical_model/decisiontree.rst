@@ -58,12 +58,12 @@ A decision tree splits the training data one feature at a time. Shallow trees ca
 
       * **data** (*tuple*) -- Tuple containing (N, C, y) where N is numerical features, C is categorical features, y is labels
       * **info** (*dict*) -- Dataset information
-      * **train** (*bool, default=True*) -- Whether to train the model or just load from checkpoint
+      * **train** (*bool, default=True*) -- Set ``train=False`` to restore the fitted estimator using the same training data, configuration, save path and seed.
       * **config** (*dict, optional*) -- Additional configuration parameters
 
       **Returns:**
 
-      * **time_cost** (*float*) -- Training time in seconds
+      * **time_cost** (*float or None*) -- Training time in seconds, or ``None`` when training is disabled
 
       **Training Process:**
 
@@ -80,7 +80,7 @@ A decision tree splits the training data one feature at a time. Shallow trees ca
 
       * **data** (*tuple*) -- Tuple containing (N, C, y) where N is numerical features, C is categorical features, y is labels
       * **info** (*dict*) -- Dataset information
-      * **model_name** (*str*) -- Name of the model for saving/loading
+      * **model_name** (*str*) -- Accepted for compatibility. Prediction uses the fitted estimator in memory and ignores this argument.
 
       **Returns:**
 
@@ -89,9 +89,8 @@ A decision tree splits the training data one feature at a time. Shallow trees ca
       **Prediction Process:**
 
       1. **Data Preprocessing:** Applies same preprocessing as training data
-      2. **Model Loading:** Loads the trained Decision Tree model
-      3. **Prediction:** Generates predictions using the fitted model
-      4. **Output:** Returns probabilities for classification or values for regression
+      2. **Prediction:** Generates predictions using the fitted model
+      3. **Output:** Returns probabilities for classification or values for regression
 
 **Evaluation Metrics:**
 

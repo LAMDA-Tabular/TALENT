@@ -13,6 +13,13 @@ for an ``(n_rows, n_classes)`` array and ``predict_labels`` for encoded class
 indices. For regression, use ``predictions`` in the original target units.
 See :doc:`../tutorials` for a runnable example.
 
+For binary probability predictions and regression, the runner appends
+``ObservedMean``, ``PredictedMean`` and ``CalibrationBias`` to the adapter
+metrics. Bias is the observed mean minus the predicted mean, so positive
+values indicate underprediction. Binary predictions use the probability of
+encoded class 1. Regression uses the original target units. Match each value
+to its name with ``dict(zip(result.metric_names, result.metrics))``.
+
 Probabilistic classifiers use argmax and return ``threshold=None`` by default.
 Pass ``tune_threshold=True`` to tune a binary threshold on validation data,
 or ``decision_threshold`` to apply a fixed threshold. Requesting validation
@@ -96,7 +103,7 @@ The core components are organized into three main categories:
 
 - **Utils**: Essential utilities for training, evaluation, configuration management, and system operations
 - **Data**: Comprehensive data loading, preprocessing, transformation, and handling capabilities  
-- **Method Base**: The foundational base class that all model implementations inherit from, providing unified interfaces
+- **Method Base**: Shared training and prediction logic for deep learning adapters
 
 **Key Features:**
 

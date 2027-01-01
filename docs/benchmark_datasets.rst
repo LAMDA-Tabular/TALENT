@@ -8,7 +8,7 @@ TALENT includes a collection of benchmark datasets designed to cover a wide rang
 Available Datasets
 ==========================
 
-TALENT supports over **300 datasets** across various task types, including:
+TALENT supports a core benchmark of **300 datasets** across various task types, including:
 
 - Binary classification
 - Multi-class classification
@@ -20,7 +20,9 @@ These datasets span different domains and sizes, ensuring comprehensive benchmar
 Downloading Datasets
 ==========================
 
-You can download the benchmark datasets from the following link:
+Download the 300 benchmark datasets from either source.
+
+- `Hugging Face archive <https://huggingface.co/datasets/LAMDA-Tabular/TALENT/resolve/main/dataset-latest.zip?download=true>`_
 
 - `Download Datasets from Google Drive <https://drive.google.com/drive/folders/1j1zt3zQIo8dO6vkO-K-WE6pSrl71bf0z?usp=drive_link>`_
 

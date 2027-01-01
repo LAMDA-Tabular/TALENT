@@ -6,6 +6,8 @@ on:
       - ".github/workflows/docs.yml"
       - "docs/**"
       - "resources/**"
+      - "example_datasets/bank/**"
+      - "test/train_model_*.py"
       - "TALENT/**"
       - "pyproject.toml"
       - "CONTRIBUTING.md"
@@ -16,6 +18,8 @@ on:
       - ".github/workflows/docs.yml"
       - "docs/**"
       - "resources/**"
+      - "example_datasets/bank/**"
+      - "test/train_model_*.py"
       - "TALENT/**"
       - "pyproject.toml"
       - "CONTRIBUTING.md"
@@ -52,6 +56,20 @@ jobs:
           test -s site/searchindex.js
           test -s site/objects.inv
           grep -Fq 'id="TALENT.model.models.tabpfn.TabPFNClassifier.predict_proba"' site/api/models.html
+          python docs/check_methods.py site
+      - name: Run the bank tutorial on CPU
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+        run: |
+          python - <<'PY'
+          import TALENT
+          result = TALENT.run_from_dataset("LogReg", "bank", "./example_datasets")
+          assert result.predict_proba.shape[1] == 2
+          TALENT.cross_validate_from_dataset("LogReg", "bank", "./example_datasets", cv=5)
+          PY
+          python test/train_model_classical.py --model_type LogReg --dataset bank --dataset_path example_datasets --seed_num 1
+          python test/train_model_deep.py --model_type mlp --dataset bank --dataset_path example_datasets --seed_num 1 --max_epoch 1
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.repository == 'LAMDA-Tabular/TALENT' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

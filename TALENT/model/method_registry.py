@@ -21,6 +21,7 @@ Schema:
     weights         : str | None -- where a pre-trained model's weights come
                       from and how they are obtained (foundation models);
                       also shown when loading the weights fails.
+    max_classes     : int | None -- documented classification limit, if known
     notes           : str
     backend_distribution : str | None -- optional package name for version lookup
 """
@@ -232,6 +233,7 @@ class MethodSpec:
     backend_distribution: Optional[str] = None
     max_features: Optional[int] = None
     fit_role: str = "model_fit"
+    max_classes: Optional[int] = None
 
     def backend_version(self) -> Optional[str]:
         """Installed optional backend version, if declared and discoverable."""
@@ -526,6 +528,7 @@ _METHODS_DEEP = [
           backend_distribution="ldm-limix",
           weights="Downloaded automatically from Hugging Face (stable-ai/LimiX-2, LimiX-2.ckpt) "
                   "unless bundled under TALENT/model/models/models_limix/.",
+          max_classes=10,
           notes="LimiX-2 (StableAI, Sep 2026; external `LimiX` package from GitHub, "
                 "Python >= 3.12). Classification with 2-10 classes."),
     _spec("tabdpt", "TALENT.model.methods.tabdpt", "TabDPTMethod",
@@ -541,6 +544,7 @@ _METHODS_DEEP = [
           normalization="none", num_policy="none", supports_hpo=False,
           backend_distribution="ldm-limix",
           weights="stable-ai/LimiX-2-1016, LimiX-2-1016.ckpt",
+          max_classes=10,
           notes="Retrained LimiX-2 checkpoint. Supports 2–10 classes or regression."),
     _spec("tabdpt_turbo", "TALENT.model.methods.tabdpt", "TabDPTTurboMethod",
           _DEEP, _GPU, _PROBS, fit_role="backend_fit", cat_policy=("indices",),
@@ -608,6 +612,7 @@ _METHODS_DEEP = [
           normalization="none", num_policy="none", supports_hpo=False,
           backend_distribution="tabsil",
           weights="aiden-jeon/tabsil-1-5 (Apache 2.0).",
+          max_classes=160,
           notes="TabSil 1.5. One checkpoint for classification (up to 160 classes) and regression."),
     _spec("tabh2o", "TALENT.model.methods.tabh2o", "TabH2OMethod",
           _DEEP, _GPU, _PROBS, fit_role="context_setup", cat_policy=("indices",),
@@ -648,6 +653,7 @@ _METHODS_DEEP = [
           normalization="none", num_policy="none",
           backend_distribution="iltm",
           weights="Downloaded automatically by the `iltm` package from Hugging Face (dbonet/iLTM, Apache 2.0).",
+          max_classes=100,
           notes="iLTM. Pretrained hypernetwork with tree embeddings and retrieval, fine-tuned per dataset. "
                 "Up to 100 classes. Estimator options go in config['model']."),
     _spec("tabfm", "TALENT.model.methods.tabfm", "TabFMMethod",
@@ -657,6 +663,7 @@ _METHODS_DEEP = [
           backend_distribution="tabfm",
           weights="Downloaded automatically by the `tabfm` package from Hugging Face "
                   "(google/tabfm-1.0.0-pytorch).",
+          max_classes=10,
           notes="TabFM v1.0.0 (Google Research). Zero-shot ICL foundation "
                 "model via optional `tabfm[pytorch]`; classification is "
                 "limited to 10 classes by the upstream model."),
@@ -768,6 +775,7 @@ _METHODS_CLASSICAL = [
     _spec("scorecard", "TALENT.model.classical_methods.scorecard", "ScorecardMethod",
           _CLASSICAL, _CPU, _PROBS, cat_policy=("indices",),
           backend_distribution="optbinning",
+          max_classes=2,
           notes="Weight-of-evidence scorecard. Binary classification and regression only."),
     _spec("svm", "TALENT.model.classical_methods.svm", "SvmMethod",
           _CLASSICAL, _CPU, _PROBS, cat_policy=_ALL_CAT_POLICIES,

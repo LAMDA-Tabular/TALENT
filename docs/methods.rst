@@ -2,10 +2,21 @@
 Methods in TALENT
 ====================================
 
-TALENT integrates an extensive array of 30+ deep learning architectures and classical methods for tabular data. Below is a summary of these methods, organized by type.
+Choosing a method
+=================
+
+Use the method ID as the first argument to ``TALENT.run`` or the value of
+``--model_type``. The tables below come from ``TALENT.list_methods()`` at
+build time. HPO indicates whether TALENT accepts ``tune=True``. Training rows
+shows the default training budget. A dash means the registry sets no cap.
+Backends can impose their own limits. See :doc:`api/core` for sampling,
+:doc:`api/foundation_models` for configuration and :doc:`dependencies`
+for installation.
+
+.. talent-registry
 
 ==========================
-Deep Learning Methods
+Deep learning references
 ==========================
 
 TALENT offers the following deep learning models, specifically designed to enhance performance on tabular data:
@@ -15,7 +26,7 @@ TALENT offers the following deep learning models, specifically designed to enhan
 3. `SNN <https://arxiv.org/abs/1706.02515>`_ : A self-normalizing network that uses the SELU activation, enabling deeper network training.
 4. `DANets <https://arxiv.org/abs/2112.02962>`_ : Groups correlated features to enhance tabular data processing while reducing computational complexity.
 5. `TabCaps <https://openreview.net/pdf?id=OgbtSLESnI>`_ : A capsule network that encapsulates feature values into vectorial representations.
-6. `DCNv2 <https://arxiv.org/abs/2008.13535>`_: Combines an MLP module with a feature crossing module using linear layers and multiplications.
+6. `DCNv2 <https://arxiv.org/abs/2008.13535>`_ (``dcn2``): Combines an MLP module with a feature crossing module using linear layers and multiplications.
 7. `NODE <https://arxiv.org/abs/1909.06312>`_: Generalizes oblivious decision trees, blending gradient-based optimization and hierarchical representation learning.
 8. `GrowNet <https://arxiv.org/abs/2002.07971>`_ : A gradient boosting method using shallow neural networks. Classification uses a row-wise second-order cross-entropy objective for binary and multiclass tasks. The corrective step jointly updates the ensemble. Scores from earlier releases can differ.
 9. `TabNet <https://arxiv.org/abs/1908.07442>`_ : Sequential attention-based method for tabular data, enhancing feature selection and providing interpretability.
@@ -25,7 +36,7 @@ TALENT offers the following deep learning models, specifically designed to enhan
 13. `AutoInt <https://arxiv.org/abs/1810.11921>`_ : Uses multi-head self-attention to automatically learn high-order feature interactions.
 14. `Saint <https://arxiv.org/abs/2106.01342>`_ : A token-based model that applies row and column attention mechanisms to tabular data.
 15. `TabTransformer <https://arxiv.org/abs/2012.06678>`_ : Enhances tabular data modeling by transforming categorical features into contextual embeddings.
-16. `FT-Transformer <https://arxiv.org/abs/2106.11959>`_ : A feature transformation-based method using attention mechanisms on tabular data.
+16. `FT-Transformer <https://arxiv.org/abs/2106.11959>`_ (``ftt``): A feature transformation-based method using attention mechanisms on tabular data.
 17. `TANGOS <https://openreview.net/pdf?id=n6H86gW8u0d>`_ : A regularization-based method encouraging neuron specialization for tabular data.
 18. `SwitchTab <https://arxiv.org/abs/2401.02013>`_ : A self-supervised method improving representation learning through an encoder-decoder framework.
 19. `PTaRL <https://openreview.net/pdf?id=G32oY4Vnm8>`_ : Enhances prediction by constructing a prototype-based space for regularization.
@@ -47,7 +58,7 @@ TALENT offers the following deep learning models, specifically designed to enhan
 35. `TabAutoPNPNet <https://www.mdpi.com/2079-9292/14/6/1165>`__: A tabular model based on periodicity, particularly the Fourier transform and Chebyshev polynomials, with performance on par with or superior to FT-Transformer.
 36. `Mitra <https://www.amazon.science/blog/mitra-mixed-synthetic-priors-for-enhancing-tabular-foundation-models>`__: A tabular foundation model learned with mixed synthetic priors.
 37. `LimiX <https://arxiv.org/abs/2509.03505>`__: A tabular foundation model that leverages transformers to support a wide range of tasks, from prediction to imputation and causal inference, within a unified architecture.
-38. `Real-TabPFN <https://arxiv.org/abs/2507.03971>`__: An enhanced tabular foundation model that extends TabPFNv2 through continued pre-training on real-world datasets for classification tasks.
+38. `Real-TabPFN <https://arxiv.org/abs/2507.03971>`__ (``tabpfn_real``): An enhanced tabular foundation model that extends TabPFNv2 through continued pre-training on real-world datasets for classification tasks.
 39. `TabPFN v3 <https://github.com/PriorLabs/TabPFN>`__: TabPFN v3 (PriorLabs 2026), with native context up to ~1M rows × 200 features. Requires ``pip install -U 'tabpfn>=8.0.0'``.
 40. `TabICL v2 <https://github.com/soda-inria/tabicl>`__: TabICL v2 (ICML 2026), supporting both classification and regression. Requires ``pip install -U 'tabicl>=2.0.0'``.
 41. `TabPFN v2.5 <https://arxiv.org/abs/2511.08667>`__: TabPFN v2.5 (PriorLabs, Nov 2025), the intermediate release between v2 and v3, with a default training-row budget of 100,000. Requires ``pip install -U 'tabpfn>=8.0.0'``.
@@ -82,7 +93,7 @@ For Inpriora, Seldon, Seldon-mini, TabAbax, TabPOINT and LightPFN 2 use ``inprio
 :doc:`dependencies` for the corresponding packages and weight access.
 
 ==========================
-Classical Methods
+Classical references
 ==========================
 
 TALENT integrates the following classical machine learning methods, which serve as strong baselines for tabular data tasks:
@@ -92,7 +103,7 @@ TALENT integrates the following classical machine learning methods, which serve 
 3. **K-Nearest Neighbors (KNN)**: A classic instance-based learning algorithm that makes predictions based on the closest training samples.
 4. **LightGBM**: A highly efficient gradient boosting framework that uses decision tree algorithms to reduce memory usage and improve speed.
 5. **Logistic Regression (LogReg)**: A linear classifier that estimates class probabilities for binary or multiclass outcomes.
-6. **Linear Regression (LR)**: A regression method that models the relationship between a dependent variable and one or more independent variables.
+6. **Linear Regression** (``LinearRegression``): A regression method that models the relationship between a dependent variable and one or more independent variables.
 7. **Naive Bayes**: A Gaussian classifier that assumes the features are conditionally independent given the class.
 8. **Nearest Class Mean (NCM)**: A classifier that assigns a sample to the class whose mean is closest to the sample, based on a distance metric.
 9. **Random Forest**: An ensemble learning method that constructs multiple decision trees and merges them to improve the accuracy and robustness of predictions.
@@ -110,5 +121,5 @@ TALENT integrates the following classical machine learning methods, which serve 
 21. `AdaBoost <https://doi.org/10.1006/jcss.1997.1504>`__: Boosting that reweights the training rows after every weak learner. Use ``AdaBoost``.
 22. `HistGradientBoosting <https://scikit-learn.org/stable/modules/ensemble.html#histogram-based-gradient-boosting>`__: scikit-learn's histogram-based gradient boosting. Use ``HistGradientBoosting``.
 23. `FIGS <https://arxiv.org/abs/2201.11931>`__: Fast Interpretable Greedy-Tree Sums, a sum of a few shallow trees with a limited total number of rules. Use ``figs``. Requires ``pip install "imodels>=3.0.4"``.
-24. `Scorecard <https://github.com/guillermo-navas-palencia/optbinning>`__: A credit scorecard that fits logistic regression to weight-of-evidence bins and reports points per bin. Binary classification and regression only. Use ``scorecard``. Requires ``pip install "optbinning>=1.1.0"`` (Python 3.11+).
+24. `Scorecard <https://github.com/guillermo-navas-palencia/optbinning>`__: Uses logistic regression on weight-of-evidence bins for binary classification and ridge regression on bin means for regression. Binary classification and regression only. Use ``scorecard``. Requires ``pip install "optbinning>=1.1.0"`` (Python 3.11+).
 25. `NGBoost <https://arxiv.org/abs/1910.03225>`__: Natural gradient boosting that predicts a full distribution. Use ``ngboost``. Requires ``pip install "ngboost>=0.7.1"``.

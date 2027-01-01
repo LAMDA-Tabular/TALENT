@@ -101,11 +101,21 @@ older snapshot in `docs/_build/` untouched.
 ```bash
 python -m pip install -e . -r docs/requirements.txt
 python -m sphinx -W -b html docs ../talent-docs-html
+python docs/check_methods.py ../talent-docs-html
 ```
 
+Sphinx reads `TALENT.list_methods()` and `TALENT.display_name()`
+during the build. Keep task support, class limits, training budgets,
+preprocessing and tuning settings in the registry. Add optional installation
+instructions to `docs/dependencies.rst`. Use `docs/api/foundation_models.rst`
+for checkpoint and ensemble recipes. Classical implementation pages under
+`docs/api/classical_model/` use the Python module's filename.
+
 The [Documentation workflow](.github/workflows/docs.yml) checks pull requests
-that affect the site. On the upstream repository, a successful build on
-`main` publishes the HTML to GitHub Pages. Maintainers can also run the
+that affect the site. It checks the generated method links and runs the
+bank tutorial with the installed dependencies. On the upstream repository,
+a successful build on `main` publishes the HTML to GitHub Pages.
+Maintainers can also run the
 workflow manually on `main` to republish. The repository's Pages source
 must be set to **GitHub Actions** under **Settings → Pages**.
 

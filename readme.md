@@ -129,14 +129,16 @@ Welcome to **TALENT**, a benchmark with a comprehensive machine learning toolbox
 
 ## 🌟 Methods
 
-TALENT integrates an extensive array of 30+ deep learning architectures for tabular data, including but not limited to:
+The [method catalogue](https://lamda-tabular.github.io/TALENT/methods.html) is built from the registry. It lists the exact method IDs, supported tasks, tuning options and default training budgets. See the [foundation model guide](https://lamda-tabular.github.io/TALENT/api/foundation_models.html) for ensemble settings and local checkpoints.
+
+### Selected method references
 
 1. **MLP**: A multi-layer neural network, which is implemented according to [RTDL](https://arxiv.org/abs/2106.11959).
 2. **ResNet**: A DNN that uses skip connections across many layers, which is implemented according to [RTDL](https://arxiv.org/abs/2106.11959).
 3. **[SNN](https://arxiv.org/abs/1706.02515)**: An MLP-like architecture utilizing the SELU activation, which facilitates the training of deeper neural networks.
 4. **[DANets](https://arxiv.org/abs/2112.02962)**: A neural network designed to enhance tabular data processing by grouping correlated features and reducing computational complexity.
 5. **[TabCaps](https://openreview.net/pdf?id=OgbtSLESnI)**: A capsule network that encapsulates all feature values of a record into vectorial features. Its classifier returns probabilities. Prior versions applied softmax to those probabilities a second time in the public runner.
-6. **[DCNv2](https://arxiv.org/abs/2008.13535)**: Consists of an MLP-like module combined with a feature crossing module, which includes both linear layers and multiplications.
+6. **[DCNv2](https://arxiv.org/abs/2008.13535)** (`dcn2`): Consists of an MLP-like module combined with a feature crossing module, which includes both linear layers and multiplications.
 7. **[NODE](https://arxiv.org/abs/1909.06312)**: A tree-mimic method that generalizes oblivious decision trees, combining gradient-based optimization with hierarchical representation learning.
 8. **[GrowNet](https://arxiv.org/abs/2002.07971)**: A gradient boosting framework that uses shallow neural networks. Classification uses a row-wise second-order cross-entropy objective for binary and multiclass tasks. The corrective step jointly updates the ensemble. Scores from earlier releases can differ.
 9. **[TabNet](https://arxiv.org/abs/1908.07442)**: A tree-mimic method using sequential attention for feature selection, offering interpretability and self-supervised learning capabilities.
@@ -146,7 +148,7 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 13. **[AutoInt](https://arxiv.org/abs/1810.11921)**: A token-based method that uses a multi-head self-attentive neural network to automatically learn high-order feature interactions.
 14. **[Saint](https://arxiv.org/abs/2106.01342)**: A token-based method that leverages row and column attention mechanisms for tabular data.
 15. **[TabTransformer](https://arxiv.org/abs/2012.06678)**: A token-based method that enhances tabular data modeling by transforming categorical features into contextual embeddings.
-16. **[FT-Transformer](https://arxiv.org/abs/2106.11959)**: A token-based method which transforms features to embeddings and applies a series of attention-based transformations to the embeddings.
+16. **[FT-Transformer](https://arxiv.org/abs/2106.11959)** (`ftt`): A token-based method which transforms features to embeddings and applies a series of attention-based transformations to the embeddings.
 17. **[TANGOS](https://openreview.net/pdf?id=n6H86gW8u0d)**: A regularization-based method for tabular data that uses gradient attributions to encourage neuron specialization and orthogonalization.
 18. **[SwitchTab](https://arxiv.org/abs/2401.02013)**: A self-supervised method tailored for tabular data that improves representation learning through an asymmetric encoder-decoder framework. Following the original paper, our toolkit uses a supervised learning form, optimizing both reconstruction and supervised loss in each epoch.
 19. **[PTaRL](https://openreview.net/pdf?id=G32oY4Vnm8)**: A regularization-based framework that enhances prediction by constructing and projecting into a prototype-based space. New Optuna trials enable the configured regularizers. Earlier tuned configurations could disable them by storing their flags as strings.
@@ -168,7 +170,7 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 35. **[TabAutoPNPNet](https://www.mdpi.com/2079-9292/14/6/1165)**: A tabular model based on periodicity, particularly the Fourier transform and Chebyshev polynomials, with performance on par with or superior to FT-Transformer. 
 36. **[Mitra](https://www.amazon.science/blog/mitra-mixed-synthetic-priors-for-enhancing-tabular-foundation-models)**: A tabular foundation model learned with mixed synthetic priors.
 37. **[LimiX](https://arxiv.org/abs/2509.03505)**: A tabular foundation model that leverages transformers to support a wide range of tasks, from prediction to imputation and causal inference, within a unified architecture.
-38. **[Real-TabPFN](https://arxiv.org/abs/2507.03971)**: An enhanced tabular foundation model that extends TabPFNv2 through continued pre-training on real-world datasets for classification tasks. 
+38. **[Real-TabPFN](https://arxiv.org/abs/2507.03971)** (`tabpfn_real`): An enhanced tabular foundation model that extends TabPFNv2 through continued pre-training on real-world datasets for classification tasks.
 39. **[RFM](https://www.science.org/doi/10.1126/science.adi5639)**: A non-deep, backpropagation-free feature learning algorithm, iteratively applies AGOP to a kernel machine to adaptively learn task-specific features. To reload RFM with `train=False`, supply the original training data so the model can reconstruct its kernel centres. Older RFM checkpoint files that contain no fitted weights require a fresh fit.
 40. **[xRFM](https://arxiv.org/abs/2508.10053)**: A tabular model that combines RFMs with an adaptive tree structure, enabling it to learn features local to data subsets and scale log-linearly with the number of samples.
 41. **[TabPFN v3](https://github.com/PriorLabs/TabPFN)**: TabPFN v3 (PriorLabs 2026), with native context up to ~1M rows × 200 features, 160-class support, and an optional thinking mode. Requires `pip install -U 'tabpfn>=8.0.0'`.
@@ -208,7 +210,7 @@ TALENT integrates an extensive array of 30+ deep learning architectures for tabu
 75. **[AdaBoost](https://doi.org/10.1006/jcss.1997.1504)**: Boosting that reweights the training rows after every weak learner. Use `AdaBoost`.
 76. **[HistGradientBoosting](https://scikit-learn.org/stable/modules/ensemble.html#histogram-based-gradient-boosting)**: scikit-learn's histogram-based gradient boosting. Use `HistGradientBoosting`.
 77. **[FIGS](https://arxiv.org/abs/2201.11931)**: Fast Interpretable Greedy-Tree Sums, a sum of a few shallow trees with a limited total number of rules. Use `figs`. Requires `pip install "imodels>=3.0.4"`.
-78. **[Scorecard](https://github.com/guillermo-navas-palencia/optbinning)**: A credit scorecard that fits logistic regression to weight-of-evidence bins and reports points per bin. Binary classification and regression only. Use `scorecard`. Requires `pip install "optbinning>=1.1.0"` (Python 3.11+).
+78. **[Scorecard](https://github.com/guillermo-navas-palencia/optbinning)**: Uses logistic regression on weight-of-evidence bins for binary classification and ridge regression on bin means for regression. Binary classification and regression only. Use `scorecard`. Requires `pip install "optbinning>=1.1.0"` (Python 3.11+).
 79. **[NGBoost](https://arxiv.org/abs/1910.03225)**: Natural gradient boosting that predicts a full distribution. Use `ngboost`. Requires `pip install "ngboost>=0.7.1"`.
 
 🔧 If you want to check the **default hyperparameters and hyperparameter search spaces** of all methods, please visit:  
@@ -484,7 +486,7 @@ Use the method ID in `TALENT.run()`, `run_from_dataset()` or the deep-method CLI
 | `firepfn` | `pip install "FirePFN>=0.0.3"` (Python 3.12+, CUDA) | Classification only. Loads [`fire-pfn.ckpt`](https://huggingface.co/LUHAI/FirePFN) (BSD 3-Clause, encoder under OpenMDW 1.1). |
 | `ftfm` | `pip install "ftfm @ git+https://github.com/machinelearningnuremberg/ftfm-official.git@7e5e237daa26ef20f0faec1650d000b04de5122e"` | Classification only. Loads the [FTFM weights](https://huggingface.co/josifgrabocka/ftfm) (CC BY-NC 4.0). |
 | `tabdpt_turbo` | `pip install "tabdpt==1.2.*"` | Uses [Layer 6's 1.2 weights](https://huggingface.co/Layer6/TabDPT). It cannot share an environment with `tabdpt_v1_3`, which needs another backend version. |
-| `tabswift` | `pip install psutil huggingface_hub` | The code is bundled. Only downloads require `huggingface_hub`. Both tasks use one [checkpoint](https://huggingface.co/LAMDA-Tabular/TabSwift) for both tasks (MIT). |
+| `tabswift` | `pip install psutil huggingface_hub` | The code is bundled. Only downloads require `huggingface_hub`. Classification and regression share one [checkpoint](https://huggingface.co/LAMDA-Tabular/TabSwift) (MIT). |
 | `iltm` | `pip install "iltm>=0.1.8"` | Downloads the [iLTM weights](https://huggingface.co/dbonet/iLTM) (Apache 2.0) and fine-tunes them on each dataset. |
 
 These entries accept `config["general"]["model_path"]` for local inference. LimiX, TabDPT, both Lattice variants, TabAbax, FirePFN, TabSwift and iLTM expect a checkpoint file. Seldon, Inpriora, TabPOINT, LightPFN, TabSil, TabH2O, RefineICL-2 and FTFM expect a directory. TabDPT also accepts its native `model_weight_path` spelling.

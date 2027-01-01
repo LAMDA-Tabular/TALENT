@@ -77,7 +77,11 @@ Wrapper for `_PiecewiseLinearEncodingImpl` that sanitizes outputs (removes infin
 
     class _UnaryEncodingImpl(nn.Module)
 
-Internal implementation of unary encoding, converting feature values into binary indicators of bin membership.
+Each bit indicates whether the feature value has reached the corresponding
+left bin edge. With edges ``[0, 1, 2, 3]`` the value ``2.5`` maps to
+``[1, 1, 1]``. A single bin uses a strict comparison with the training
+minimum. For edges ``[0, 3]``, values 0 and 1 map to ``[0]`` and ``[1]``
+respectively. The output width is the sum of the per-feature bin counts.
 
 **Parameters:**
 

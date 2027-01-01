@@ -93,10 +93,11 @@ Data Structures
 Data Loading
 ------------
 
-.. function:: dataname_to_numpy(dataset_name, dataset_path)
+.. function:: dataname_to_numpy(dataset_name, dataset_path, *, include_test=True)
    :noindex:
 
-   Load dataset from numpy files stored in the specified directory structure.
+   Load the dataset from NumPy files. With ``include_test=False`` only the
+   training and validation arrays are read. Test files may be absent.
    
    **Parameters:**
    

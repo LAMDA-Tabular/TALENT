@@ -70,10 +70,12 @@ Random Seed and Device Management
    Sets seeds for Python random, NumPy, PyTorch CPU, and PyTorch CUDA generators.
    Each generator gets a different seed derived from the base_seed.
 
-.. function:: get_device(device=None)
+.. function:: get_device(device=None, *, gpu=None)
    :noindex:
 
    Use an explicit PyTorch device such as ``"cpu"`` or ``"cuda:1"``, or omit it for automatic selection.
+   When ``device`` is omitted, ``gpu`` may select a visible CUDA index or
+   request the CPU with ``"cpu"``. An explicit device takes precedence.
    
    **Returns:**
    
@@ -243,10 +245,14 @@ Results Display
 Hyperparameter Tuning
 ---------------------
 
-.. function:: tune_hyper_parameters(args, opt_space, train_val_data, info)
+.. function:: tune_hyper_parameters(args, opt_space, train_val_data, info, *, score_candidate=None, persist=False, recovery=None, min_train_rows=None)
    :noindex:
 
    Perform hyperparameter optimization using Optuna.
+   For nested cross-validation the runner supplies a ``score_candidate``
+   callback and the smallest inner training size in ``min_train_rows``.
+   It can also pass ``persist`` and ``recovery`` to resume a saved study.
+   Applications can use :doc:`core` to configure these through the runner.
    
    **Parameters:**
    
