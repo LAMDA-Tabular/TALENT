@@ -9,9 +9,11 @@ Functions
 
 .. code-block:: python
 
-    def dataname_to_numpy(dataset_name, dataset_path) -> Tuple[ArrayDict, ArrayDict, ArrayDict, Dict[str, Any]]
+    def dataname_to_numpy(dataset_name, dataset_path, *, include_test=True) -> Tuple[ArrayDict, ArrayDict, ArrayDict, Dict[str, Any]]
 
-Loads tabular data from numpy files, including numerical features (N), categorical features (C), labels (y), and dataset metadata.
+Loads tabular data from NumPy files, including numerical features (N),
+categorical features (C), labels (y), and dataset metadata. Set
+``include_test=False`` to skip the test files and omit the test keys.
 
 **Parameters:**
 
