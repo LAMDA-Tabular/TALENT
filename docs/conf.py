@@ -79,8 +79,9 @@ if "torch" in autodoc_mock_imports:
 autodoc_inherit_docstrings = True
 autoclass_content = 'both'
 
+intersphinx_timeout = 10
 intersphinx_mapping = {
-    "rtd": ("https://docs.readthedocs.io/en/stable/", None),
+    "rtd": ("https://docs.readthedocs.com/platform/stable/", None),
     "python": ("https://docs.python.org/3/", None),
     "sphinx": ("https://www.sphinx-doc.org/en/master/", None),
     "sklearn": ("https://scikit-learn.org/stable/", None),
