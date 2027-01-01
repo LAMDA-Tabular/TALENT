@@ -103,12 +103,12 @@ Core Base Methods
    
    * **data** (*tuple*) -- (N, C, y) containing numerical features, categorical features, and labels
    * **info** (*dict*) -- Dataset information including feature names, types, and metadata
-   * **train** (*bool*) -- Whether to actually train the model (False for loading checkpoints only)
+   * **train** (*bool*) -- Set to False to prepare the base model without training. The base predict method loads its weights.
    * **config** (*dict, optional*) -- Override configuration for hyperparameter tuning
    
    **Returns:**
    
-   * **float** -- Total training time in seconds
+   * The base method returns ``None``. Read ``method.fit_time`` after training or ``result.fit_time`` from the Python runner.
    
    **Training Process:**
    
@@ -571,7 +571,8 @@ Consider `SaintMethod`, `TabTransformerMethod`, or `ExcelFormerMethod` with mixu
    method = MethodClass(args, is_regression=True)
    
    # Train the method  
-   time_cost = method.fit(train_data, info)
+   method.fit(train_data, info)
+   time_cost = method.fit_time
    
    # Make predictions
    loss, metrics, metric_names, predictions = method.predict(test_data, info, 'best-val') 
