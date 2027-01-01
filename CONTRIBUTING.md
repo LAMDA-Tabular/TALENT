@@ -93,9 +93,10 @@ python test/train_model_classical.py --model_type LogReg --dataset bank --datase
 
 ### Building the documentation
 
-Read the Docs builds the reStructuredText sources under `docs/`. The checked-in
-`docs/_build/` directory is an older snapshot. To preview the current source,
-install TALENT and the documentation dependencies, then build into a fresh directory:
+Read the Docs builds the reStructuredText sources under `docs/` with Python 3.13.
+The checked-in `docs/_build/` directory is an older snapshot. To preview the
+current source, use a separate Python 3.13 environment for the documentation.
+You can keep your existing Python environment for training and inference.
 
 ```bash
 python -m pip install -e . -r docs/requirements.txt

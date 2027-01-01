@@ -61,20 +61,27 @@ if "torch" in autodoc_mock_imports:
     with mock(["torch"]):
         import torch
         import torch.autograd
+        import torch.serialization
 
     class _AutogradFunction:
         apply = None
 
     torch.__version__ = "0"
     torch.autograd.Function = _AutogradFunction
+    # tabpfn_checkpoint pickles both integers at import time. Sphinx's
+    # dynamic mock objects cannot be pickled.
+    torch.serialization.MAGIC_NUMBER = 0
+    torch.serialization.PROTOCOL_VERSION = 0
     sys.modules["torch"] = torch
     sys.modules["torch.autograd"] = torch.autograd
+    sys.modules["torch.serialization"] = torch.serialization
 
 autodoc_inherit_docstrings = True
 autoclass_content = 'both'
 
+intersphinx_timeout = 10
 intersphinx_mapping = {
-    "rtd": ("https://docs.readthedocs.io/en/stable/", None),
+    "rtd": ("https://docs.readthedocs.com/platform/stable/", None),
     "python": ("https://docs.python.org/3/", None),
     "sphinx": ("https://www.sphinx-doc.org/en/master/", None),
     "sklearn": ("https://scikit-learn.org/stable/", None),
