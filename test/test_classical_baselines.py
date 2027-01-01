@@ -30,6 +30,30 @@ def make_data(task):
 
 
 class ClassicalBaselineTests(unittest.TestCase):
+    def test_logreg_saved_penalties(self):
+        train, test, info = make_data("binclass")
+        # Avoid perfect separation when fitting without regularization.
+        train[2]["train"][::7] ^= 1
+        with tempfile.TemporaryDirectory() as path:
+            def predict(model):
+                result = TALENT.run("LogReg", train, test, info, device="cpu",
+                                    save_path=path, config={"model": model})
+                self.assertTrue(np.isfinite(result.predict_proba).all())
+                return result.predict_proba
+
+            default = TALENT.run("LogReg", train, test, info, device="cpu", save_path=path)
+            self.assertNotIn("penalty", default.config["model"])
+            legacy = dict(default.config["model"], penalty="l2")
+            np.testing.assert_allclose(predict(legacy), default.predict_proba)
+            for penalty in ("l1", "elasticnet", None):
+                with self.subTest(penalty=penalty):
+                    model = dict(penalty=penalty, solver="saga", max_iter=2000)
+                    if penalty == "elasticnet":
+                        model["l1_ratio"] = 0.3
+                    before = model.copy()
+                    predict(model)
+                    self.assertEqual(model, before)
+
     def test_tabr_ohe_preserves_the_only_predictive_feature(self):
         for categorical_only in (False, True):
             with self.subTest(categorical_only=categorical_only), tempfile.TemporaryDirectory() as path:
